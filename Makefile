@@ -1,6 +1,6 @@
 CC      ?= cc
 CFLAGS  ?= -O2
-CFLAGS  += -std=c99 -Wall -Wextra -Wpedantic -Iinclude
+FLAGS   := -std=c99 -Wall -Wextra -Wpedantic -Iinclude $(CFLAGS)
 SAN     := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 LIB     := $(wildcard src/*.c)
@@ -12,11 +12,11 @@ all: build/test
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SAN) tests/test.c $(LIB) -o $@ -lm
+	$(CC) $(FLAGS) $(SAN) tests/test.c $(LIB) -o $@ -lm
 
 build/%: tools/%.c $(LIB) $(HDR)
 	@mkdir -p build
-	$(CC) $(CFLAGS) $< $(LIB) -o $@ -lm
+	$(CC) $(FLAGS) $< $(LIB) -o $@ -lm
 
 test: build/test
 	./build/test
