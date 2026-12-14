@@ -40,6 +40,12 @@ void mlp_forward(mlp_graph *g, int node);
 /* Fill the grads of every node up to `loss`, which must be 1x1. */
 void mlp_backward(mlp_graph *g, int loss);
 void mlp_sgd(mlp_graph *g, float lr, float momentum);
+void mlp_adam(mlp_graph *g, float lr);
+
+/* Save or load every param, in creation order. 0 on success, -1 on failure.
+ * A failed load leaves the graph unchanged. */
+int mlp_save(const mlp_graph *g, const char *path);
+int mlp_load(mlp_graph *g, const char *path);
 
 float *mlp_data(mlp_graph *g, int node);
 float *mlp_grad(mlp_graph *g, int node);

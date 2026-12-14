@@ -229,6 +229,57 @@ static void test_learns_xor(void)
     mlp_free(g);
 }
 
+static void test_save_load(void)
+{
+    const char *path = "build/test.mlp3";
+    mlp_graph *a = mlp_new(5), *b = mlp_new(6), *other = mlp_new(5);
+    int xa = mlp_input(a, 2, 3), xb = mlp_input(b, 2, 3);
+    int pa = mlp_softmax(a, mlp_dense(a, mlp_relu(a, mlp_dense(a, xa, 4)), 2));
+    int pb = mlp_softmax(b, mlp_dense(b, mlp_relu(b, mlp_dense(b, xb, 4)), 2));
+    mlp_dense(other, mlp_input(other, 2, 3), 5);
+    randomize(a, xa);
+    memcpy(mlp_data(b, xb), mlp_data(a, xa), 6 * sizeof(float));
+
+    CHECK(mlp_save(a, path) == 0);
+    CHECK(mlp_load(b, path) == 0);
+    mlp_forward(a, pa);
+    mlp_forward(b, pb);
+    CHECK(memcmp(mlp_data(a, pa), mlp_data(b, pb), 4 * sizeof(float)) == 0);
+
+    float before = mlp_data(other, 1)[0];
+    CHECK(mlp_load(other, path) == -1);
+    CHECK(mlp_data(other, 1)[0] == before);
+    CHECK(mlp_load(b, "build/missing.mlp3") == -1);
+
+    FILE *f = fopen(path, "r+b");
+    fputc('X', f);
+    fclose(f);
+    CHECK(mlp_load(b, path) == -1);
+    remove(path);
+    mlp_free(a);
+    mlp_free(b);
+    mlp_free(other);
+}
+
+static void test_adam_learns_xor(void)
+{
+    mlp_graph *g = mlp_new(3);
+    int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 2);
+    int loss = mlp_softmax_xent(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2), y);
+    const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
+    const int out[] = { 0, 1, 1, 0 };
+    memcpy(mlp_data(g, x), in, sizeof in);
+    one_hot(g, y, out);
+    for (int step = 0; step < 500; step++) {
+        mlp_forward(g, loss);
+        mlp_backward(g, loss);
+        mlp_adam(g, 0.05f);
+    }
+    mlp_forward(g, loss);
+    CHECK(mlp_data(g, loss)[0] < 0.01f);
+    mlp_free(g);
+}
+
 int main(void)
 {
     test_leaves();
@@ -240,6 +291,8 @@ int main(void)
     test_grad_mlp();
     test_set_batch();
     test_learns_xor();
+    test_adam_learns_xor();
+    test_save_load();
 
     if (failures) {
         fprintf(stderr, "%d check(s) failed\n", failures);

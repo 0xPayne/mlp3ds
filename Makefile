@@ -14,9 +14,9 @@ build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) tests/test.c $(LIB) -o $@ -lm
 
-build/%: tools/%.c $(LIB) $(HDR)
+build/%: tools/%.c tools/digits.c tools/digits.h $(LIB) $(HDR)
 	@mkdir -p build
-	$(CC) $(FLAGS) $< $(LIB) -o $@ -lm
+	$(CC) $(FLAGS) $< tools/digits.c $(LIB) -o $@ -lm
 
 test: build/test
 	./build/test
