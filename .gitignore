@@ -53,3 +53,13 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Build output
+build/
+data/
+
+# 3DS build output
+demo3ds/*.elf
+demo3ds/*.smdh
+demo3ds/*.3dsx
+demo3ds/romfs/*-ubyte

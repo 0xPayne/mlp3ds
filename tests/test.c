@@ -1,0 +1,303 @@
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "mlp3ds.h"
+
+static int failures;
+
+#define CHECK(cond)                                                    \
+    do {                                                               \
+        if (!(cond)) {                                                 \
+            fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__,  \
+                    #cond);                                            \
+            failures++;                                                \
+        }                                                              \
+    } while (0)
+
+static uint32_t rng = 12345;
+
+static float uniform(float lo, float hi)
+{
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return lo + (hi - lo) * (rng >> 8) * (1.0f / 16777216.0f);
+}
+
+/* Values in +-[0.1, 1], so no relu input sits near its kink. */
+static void randomize(mlp_graph *g, int node)
+{
+    float *v = mlp_data(g, node);
+    for (int i = 0; i < mlp_rows(g, node) * mlp_cols(g, node); i++)
+        v[i] = uniform(0.1f, 1.0f) * (uniform(0, 1) < 0.5f ? -1 : 1);
+}
+
+static void one_hot(mlp_graph *g, int labels, const int *classes)
+{
+    float *y = mlp_data(g, labels);
+    int cols = mlp_cols(g, labels);
+    memset(y, 0, mlp_rows(g, labels) * cols * sizeof(float));
+    for (int i = 0; i < mlp_rows(g, labels); i++)
+        y[i * cols + classes[i]] = 1.0f;
+}
+
+static int labels_for(mlp_graph *g, int rows, int cols)
+{
+    int y = mlp_input(g, rows, cols);
+    int classes[16];
+    for (int i = 0; i < rows; i++)
+        classes[i] = i % cols;
+    one_hot(g, y, classes);
+    return y;
+}
+
+/*
+ * Worst relative error between each param's analytic grad and a central
+ * difference of the loss.
+ */
+static float grad_error(mlp_graph *g, int loss, const int *params, int n)
+{
+    const float eps = 1e-3f;
+    float worst = 0.0f;
+
+    mlp_forward(g, loss);
+    mlp_backward(g, loss);
+    for (int p = 0; p < n; p++) {
+        float *v = mlp_data(g, params[p]);
+        float *grad = mlp_grad(g, params[p]);
+        for (int i = 0; i < mlp_rows(g, params[p]) * mlp_cols(g, params[p]); i++) {
+            float saved = v[i];
+            v[i] = saved + eps;
+            mlp_forward(g, loss);
+            float up = mlp_data(g, loss)[0];
+            v[i] = saved - eps;
+            mlp_forward(g, loss);
+            float down = mlp_data(g, loss)[0];
+            v[i] = saved;
+
+            float numeric = (up - down) / (2 * eps);
+            float err = fabsf(numeric - grad[i])
+                      / fmaxf(1e-2f, fabsf(numeric) + fabsf(grad[i]));
+            if (err > worst)
+                worst = err;
+        }
+    }
+    return worst;
+}
+
+static void test_leaves(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 4, 3);
+    int w = mlp_param(g, 3, 2);
+
+    CHECK(x == 0 && w == 1);
+    CHECK(mlp_rows(g, x) == 4 && mlp_cols(g, x) == 3);
+    CHECK(mlp_rows(g, w) == 3 && mlp_cols(g, w) == 2);
+    CHECK(mlp_grad(g, x) == NULL);
+    CHECK(mlp_grad(g, w) != NULL);
+    CHECK(mlp_data(g, w)[5] == 0.0f);
+    CHECK(mlp_error(g) == NULL);
+    mlp_free(g);
+}
+
+static void test_errors_stick(void)
+{
+    mlp_graph *g = mlp_new(1);
+    CHECK(mlp_input(g, 0, 3) == -1);
+    CHECK(mlp_error(g) != NULL);
+    CHECK(mlp_param(g, 2, 2) == -1);
+    CHECK(mlp_data(g, 0) == NULL);
+    mlp_free(g);
+
+    g = mlp_new(1);
+    int a = mlp_param(g, 2, 3);
+    int b = mlp_param(g, 2, 3);
+    CHECK(mlp_matmul(g, a, b) == -1);
+    CHECK(mlp_relu(g, a) == -1);
+    CHECK(strstr(mlp_error(g), "matmul") != NULL);
+    mlp_free(g);
+}
+
+static void test_grad_matmul(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int a = mlp_param(g, 3, 4), b = mlp_param(g, 4, 5);
+    int loss = mlp_softmax_xent(g, mlp_matmul(g, a, b), labels_for(g, 3, 5));
+    int params[] = { a, b };
+    randomize(g, a);
+    randomize(g, b);
+    CHECK(grad_error(g, loss, params, 2) < 1e-2f);
+    mlp_free(g);
+}
+
+static void test_grad_add_bias(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_param(g, 3, 4), b = mlp_param(g, 1, 4);
+    int loss = mlp_softmax_xent(g, mlp_add_bias(g, x, b), labels_for(g, 3, 4));
+    int params[] = { x, b };
+    randomize(g, x);
+    randomize(g, b);
+    CHECK(grad_error(g, loss, params, 2) < 1e-2f);
+    mlp_free(g);
+}
+
+static void test_grad_relu(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_param(g, 3, 4);
+    int loss = mlp_softmax_xent(g, mlp_relu(g, x), labels_for(g, 3, 4));
+    randomize(g, x);
+    CHECK(grad_error(g, loss, &x, 1) < 1e-2f);
+    mlp_free(g);
+}
+
+static void test_grad_softmax(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_param(g, 3, 4);
+    int loss = mlp_softmax_xent(g, mlp_softmax(g, x), labels_for(g, 3, 4));
+    randomize(g, x);
+    CHECK(grad_error(g, loss, &x, 1) < 1e-2f);
+    mlp_free(g);
+}
+
+static void test_grad_mlp(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 5, 6);
+    int w1 = mlp_param(g, 6, 8), b1 = mlp_param(g, 1, 8);
+    int w2 = mlp_param(g, 8, 3), b2 = mlp_param(g, 1, 3);
+    int h = mlp_relu(g, mlp_add_bias(g, mlp_matmul(g, x, w1), b1));
+    int logits = mlp_add_bias(g, mlp_matmul(g, h, w2), b2);
+    int loss = mlp_softmax_xent(g, logits, labels_for(g, 5, 3));
+    int params[] = { w1, b1, w2, b2 };
+    for (int i = 0; i < 4; i++)
+        randomize(g, params[i]);
+    randomize(g, x);
+    CHECK(mlp_error(g) == NULL);
+    CHECK(grad_error(g, loss, params, 4) < 1e-2f);
+    mlp_free(g);
+}
+
+static void test_set_batch(void)
+{
+    mlp_graph *big = mlp_new(7), *small = mlp_new(7);
+    int xb = mlp_input(big, 4, 3), xs = mlp_input(small, 2, 3);
+    int db = mlp_dense(big, xb, 2);
+    int lb = mlp_softmax_xent(big, db, labels_for(big, 4, 2));
+    int ls = mlp_softmax_xent(small, mlp_dense(small, xs, 2), labels_for(small, 2, 2));
+    randomize(big, xb);
+    memcpy(mlp_data(small, xs), mlp_data(big, xb), 2 * 3 * sizeof(float));
+
+    mlp_set_batch(big, 2);
+    mlp_forward(big, lb);
+    mlp_forward(small, ls);
+    CHECK(mlp_rows(big, db) == 2);
+    CHECK(fabsf(mlp_data(big, lb)[0] - mlp_data(small, ls)[0]) < 1e-6f);
+
+    mlp_set_batch(big, 99);
+    CHECK(mlp_rows(big, xb) == 4);
+    mlp_free(big);
+    mlp_free(small);
+}
+
+static void test_learns_xor(void)
+{
+    mlp_graph *g = mlp_new(3);
+    int x = mlp_input(g, 4, 2);
+    int y = mlp_input(g, 4, 2);
+    int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2);
+    int probs = mlp_softmax(g, logits);
+    int loss = mlp_softmax_xent(g, logits, y);
+    const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
+    const int out[] = { 0, 1, 1, 0 };
+    memcpy(mlp_data(g, x), in, sizeof in);
+    one_hot(g, y, out);
+
+    for (int step = 0; step < 2000; step++) {
+        mlp_forward(g, loss);
+        mlp_backward(g, loss);
+        mlp_sgd(g, 0.1f, 0.9f);
+    }
+    mlp_forward(g, loss);
+    CHECK(mlp_data(g, loss)[0] < 0.01f);
+    for (int i = 0; i < 4; i++)
+        CHECK(mlp_data(g, probs)[i * 2 + out[i]] > 0.5f);
+    mlp_free(g);
+}
+
+static void test_save_load(void)
+{
+    const char *path = "build/test.mlp3";
+    mlp_graph *a = mlp_new(5), *b = mlp_new(6), *other = mlp_new(5);
+    int xa = mlp_input(a, 2, 3), xb = mlp_input(b, 2, 3);
+    int pa = mlp_softmax(a, mlp_dense(a, mlp_relu(a, mlp_dense(a, xa, 4)), 2));
+    int pb = mlp_softmax(b, mlp_dense(b, mlp_relu(b, mlp_dense(b, xb, 4)), 2));
+    mlp_dense(other, mlp_input(other, 2, 3), 5);
+    randomize(a, xa);
+    memcpy(mlp_data(b, xb), mlp_data(a, xa), 6 * sizeof(float));
+
+    CHECK(mlp_save(a, path) == 0);
+    CHECK(mlp_load(b, path) == 0);
+    mlp_forward(a, pa);
+    mlp_forward(b, pb);
+    CHECK(memcmp(mlp_data(a, pa), mlp_data(b, pb), 4 * sizeof(float)) == 0);
+
+    float before = mlp_data(other, 1)[0];
+    CHECK(mlp_load(other, path) == -1);
+    CHECK(mlp_data(other, 1)[0] == before);
+    CHECK(mlp_load(b, "build/missing.mlp3") == -1);
+
+    FILE *f = fopen(path, "r+b");
+    fputc('X', f);
+    fclose(f);
+    CHECK(mlp_load(b, path) == -1);
+    remove(path);
+    mlp_free(a);
+    mlp_free(b);
+    mlp_free(other);
+}
+
+static void test_adam_learns_xor(void)
+{
+    mlp_graph *g = mlp_new(3);
+    int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 2);
+    int loss = mlp_softmax_xent(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2), y);
+    const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
+    const int out[] = { 0, 1, 1, 0 };
+    memcpy(mlp_data(g, x), in, sizeof in);
+    one_hot(g, y, out);
+    for (int step = 0; step < 500; step++) {
+        mlp_forward(g, loss);
+        mlp_backward(g, loss);
+        mlp_adam(g, 0.05f);
+    }
+    mlp_forward(g, loss);
+    CHECK(mlp_data(g, loss)[0] < 0.01f);
+    mlp_free(g);
+}
+
+int main(void)
+{
+    test_leaves();
+    test_errors_stick();
+    test_grad_matmul();
+    test_grad_add_bias();
+    test_grad_relu();
+    test_grad_softmax();
+    test_grad_mlp();
+    test_set_batch();
+    test_learns_xor();
+    test_adam_learns_xor();
+    test_save_load();
+
+    if (failures) {
+        fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    puts("all tests passed");
+    return 0;
+}
