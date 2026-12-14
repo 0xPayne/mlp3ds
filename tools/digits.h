@@ -26,7 +26,20 @@ typedef struct {
     int      count;
 } digits_set;
 
+/* A point of a drawing. `start` begins a new stroke. */
+typedef struct {
+    float x, y;
+    int   start;
+} digits_point;
+
 digits_net digits_build(mlp_graph *g, int batch);
+
+/*
+ * Render a drawing the way MNIST digits look: the strokes fit a 20x20 box,
+ * the ink's center of mass sits at the center of the 28x28 frame, and edges
+ * are anti-aliased. Writes DIGITS_PIXELS values in [0, 1].
+ */
+void digits_rasterize(const digits_point *pts, int n, float *out);
 
 /* Load up to `max` samples from a pair of MNIST IDX files. */
 int  digits_load(digits_set *set, const char *images, const char *labels, int max);
@@ -38,6 +51,12 @@ void digits_fill(mlp_graph *g, digits_net net, const digits_set *set,
 /* One Adam step on samples order[0..n). Returns the loss before the step. */
 float digits_step(mlp_graph *g, digits_net net, const digits_set *set,
                   const int *order, int n, float lr);
+/*
+ * Learn sample `slot` of `set` without forgetting the rest. Each step trains
+ * on a batch that repeats the sample and fills up with others from the set.
+ */
+void  digits_lesson(mlp_graph *g, digits_net net, const digits_set *set,
+                    int slot, uint32_t *rng);
 float digits_accuracy(mlp_graph *g, digits_net net, const digits_set *set);
 int   digits_argmax(const float *probs);
 void  digits_shuffle(int *order, int n, uint32_t *rng);

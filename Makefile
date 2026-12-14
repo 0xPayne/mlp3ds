@@ -8,18 +8,25 @@ HDR     := include/mlp3ds.h src/internal.h
 
 .PHONY: all test clean
 
-all: build/test
+DIGITS  := tools/digits.c tools/digits.h
+
+all: build/test build/test_digits build/train_mnist
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) tests/test.c $(LIB) -o $@ -lm
 
-build/%: tools/%.c tools/digits.c tools/digits.h $(LIB) $(HDR)
+build/test_digits: tests/test_digits.c $(DIGITS) $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) -Itools tests/test_digits.c tools/digits.c $(LIB) -o $@ -lm
+
+build/%: tools/%.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $< tools/digits.c $(LIB) -o $@ -lm
 
-test: build/test
+test: build/test build/test_digits
 	./build/test
+	./build/test_digits
 
 clean:
 	rm -rf build

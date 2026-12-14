@@ -13,4 +13,18 @@ jobs:
         cc: [gcc, clang]
     steps:
       - uses: actions/checkout@v4
-      - run: make test build/train_mnist CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+      - run: ./tools/fetch_mnist.sh
+      - run: make all test CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+
+  console:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v curl || (apt-get update && apt-get install -y curl)
+      - run: ./tools/fetch_mnist.sh
+      - run: make -C demo3ds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlp3ds-3dsx
+          path: demo3ds/mlp3ds.3dsx

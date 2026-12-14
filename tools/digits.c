@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,85 @@ digits_net digits_build(mlp_graph *g, int batch)
     net.probs = mlp_softmax(g, logits);
     net.loss = mlp_softmax_xent(g, logits, net.y);
     return net;
+}
+
+#define PEN 1.2f   /* stroke radius in output pixels */
+#define FIT 20.0f  /* MNIST fits each digit's ink in a 20x20 box */
+
+static float segment_distance(float px, float py, digits_point a, digits_point b)
+{
+    float dx = b.x - a.x, dy = b.y - a.y;
+    float len2 = dx * dx + dy * dy;
+    float t = len2 > 0.0f ? ((px - a.x) * dx + (py - a.y) * dy) / len2 : 0.0f;
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    float ex = a.x + t * dx - px, ey = a.y + t * dy - py;
+    return sqrtf(ex * ex + ey * ey);
+}
+
+typedef struct {
+    float cx, cy;       /* drawing point that lands on (x, y) */
+    float x, y;
+    float scale;        /* output pixels per drawing unit */
+} placement;
+
+static digits_point place(digits_point p, placement at)
+{
+    p.x = (p.x - at.cx) * at.scale + at.x;
+    p.y = (p.y - at.cy) * at.scale + at.y;
+    return p;
+}
+
+/* Draw every segment with a soft edge, keeping the darkest value per pixel. */
+static void draw(const digits_point *pts, int n, placement at, float *out)
+{
+    memset(out, 0, DIGITS_PIXELS * sizeof(float));
+    for (int i = 0; i < n; i++) {
+        digits_point b = place(pts[i], at);
+        digits_point a = pts[i].start || i == 0 ? b : place(pts[i - 1], at);
+        int x0 = (int)floorf(fminf(a.x, b.x) - PEN), x1 = (int)ceilf(fmaxf(a.x, b.x) + PEN);
+        int y0 = (int)floorf(fminf(a.y, b.y) - PEN), y1 = (int)ceilf(fmaxf(a.y, b.y) + PEN);
+        for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < DIGITS_SIDE; y++)
+            for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < DIGITS_SIDE; x++) {
+                float ink = PEN + 0.5f - segment_distance(x + 0.5f, y + 0.5f, a, b);
+                ink = ink > 1.0f ? 1.0f : ink;
+                if (ink > out[y * DIGITS_SIDE + x])
+                    out[y * DIGITS_SIDE + x] = ink;
+            }
+    }
+}
+
+void digits_rasterize(const digits_point *pts, int n, float *out)
+{
+    float minx = INFINITY, miny = INFINITY, maxx = -INFINITY, maxy = -INFINITY;
+
+    memset(out, 0, DIGITS_PIXELS * sizeof(float));
+    if (n == 0)
+        return;
+    for (int i = 0; i < n; i++) {
+        minx = fminf(minx, pts[i].x);
+        maxx = fmaxf(maxx, pts[i].x);
+        miny = fminf(miny, pts[i].y);
+        maxy = fmaxf(maxy, pts[i].y);
+    }
+
+    /* Center the bounding box first, then move the center of mass there. */
+    float size = fmaxf(fmaxf(maxx - minx, maxy - miny), 1.0f);
+    placement at = { (minx + maxx) / 2, (miny + maxy) / 2,
+                     DIGITS_SIDE / 2.0f, DIGITS_SIDE / 2.0f,
+                     (FIT - 2 * PEN) / size };
+    draw(pts, n, at, out);
+
+    float mass = 0.0f, mx = 0.0f, my = 0.0f;
+    for (int y = 0; y < DIGITS_SIDE; y++)
+        for (int x = 0; x < DIGITS_SIDE; x++) {
+            float v = out[y * DIGITS_SIDE + x];
+            mass += v;
+            mx += v * (x + 0.5f);
+            my += v * (y + 0.5f);
+        }
+    at.x += DIGITS_SIDE / 2.0f - mx / mass;
+    at.y += DIGITS_SIDE / 2.0f - my / mass;
+    draw(pts, n, at, out);
 }
 
 /* IDX headers are big-endian u32: magic, count, then one per extra dimension. */
@@ -90,6 +170,30 @@ float digits_step(mlp_graph *g, digits_net net, const digits_set *set,
     return mlp_data(g, net.loss)[0];
 }
 
+static uint32_t next(uint32_t *rng)
+{
+    *rng ^= *rng << 13;
+    *rng ^= *rng >> 17;
+    *rng ^= *rng << 5;
+    return *rng;
+}
+
+#define LESSON_STEPS  10
+#define LESSON_REPEAT 8     /* rows of each batch given to the new sample */
+#define LESSON_RATE   5e-4f /* higher forgets MNIST, lower does not learn */
+
+void digits_lesson(mlp_graph *g, digits_net net, const digits_set *set,
+                   int slot, uint32_t *rng)
+{
+    int order[net.batch];
+    for (int step = 0; step < LESSON_STEPS; step++) {
+        for (int i = 0; i < net.batch; i++) {
+            order[i] = i < LESSON_REPEAT ? slot : (int)(next(rng) % (uint32_t)set->count);
+        }
+        digits_step(g, net, set, order, net.batch, LESSON_RATE);
+    }
+}
+
 float digits_accuracy(mlp_graph *g, digits_net net, const digits_set *set)
 {
     int *order = malloc(net.batch * sizeof *order);
@@ -122,10 +226,7 @@ int digits_argmax(const float *probs)
 void digits_shuffle(int *order, int n, uint32_t *rng)
 {
     for (int i = n - 1; i > 0; i--) {
-        *rng ^= *rng << 13;
-        *rng ^= *rng >> 17;
-        *rng ^= *rng << 5;
-        int j = (int)(*rng % (uint32_t)(i + 1));
+        int j = (int)(next(rng) % (uint32_t)(i + 1));
         int t = order[i];
         order[i] = order[j];
         order[j] = t;
