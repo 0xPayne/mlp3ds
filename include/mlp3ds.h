@@ -23,6 +23,24 @@ int mlp_input(mlp_graph *g, int rows, int cols);
 /* A param is trained. It starts at zero. */
 int mlp_param(mlp_graph *g, int rows, int cols);
 
+/* Ops. Each returns a new node whose rows follow the rows of its input. */
+int mlp_matmul(mlp_graph *g, int a, int b);
+int mlp_add_bias(mlp_graph *g, int x, int bias);
+int mlp_relu(mlp_graph *g, int x);
+int mlp_softmax(mlp_graph *g, int x);
+/* Mean cross-entropy of softmax(logits) against labels. A 1x1 node. */
+int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
+/* x W + b, with W initialized He-uniform from the graph's seed. */
+int mlp_dense(mlp_graph *g, int x, int units);
+
+/* Use the first `rows` rows of every input, up to the rows it was built with. */
+void mlp_set_batch(mlp_graph *g, int rows);
+/* Evaluate every node up to and including `node`. */
+void mlp_forward(mlp_graph *g, int node);
+/* Fill the grads of every node up to `loss`, which must be 1x1. */
+void mlp_backward(mlp_graph *g, int loss);
+void mlp_sgd(mlp_graph *g, float lr, float momentum);
+
 float *mlp_data(mlp_graph *g, int node);
 float *mlp_grad(mlp_graph *g, int node);
 int    mlp_rows(const mlp_graph *g, int node);

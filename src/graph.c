@@ -16,8 +16,11 @@ void mlp_free(mlp_graph *g)
     if (!g)
         return;
     for (int i = 0; i < g->n; i++) {
-        free(g->nodes[i].val);
-        free(g->nodes[i].grad);
+        mlp_node *n = &g->nodes[i];
+        free(n->val);
+        free(n->grad);
+        free(n->m);
+        free(n->v);
     }
     free(g->nodes);
     free(g);
@@ -40,6 +43,17 @@ int mlp__valid(const mlp_graph *g, int node)
     return node >= 0 && node < g->n;
 }
 
+/* xorshift32, so every platform draws the same weights from the same seed */
+float mlp__uniform(mlp_graph *g)
+{
+    uint32_t x = g->rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    g->rng = x;
+    return (x >> 8) * (1.0f / 16777216.0f);
+}
+
 int mlp__push(mlp_graph *g, mlp_op op, int a, int b, int rows, int cols)
 {
     if (g->err)
@@ -56,14 +70,21 @@ int mlp__push(mlp_graph *g, mlp_op op, int a, int b, int rows, int cols)
         g->cap = cap;
     }
 
+    mlp_node n = { op, a, b, rows, rows, cols, NULL, NULL, NULL, NULL };
+    if (mlp__ops[op].rowwise)
+        n.rows = g->nodes[a].rows;
+
     size_t size = (size_t)rows * cols;
-    mlp_node n = { op, a, b, rows, rows, cols, NULL, NULL };
-    n.val = calloc(size, sizeof(float));
+    int ok = (n.val = calloc(size, sizeof(float))) != NULL;
     if (op != OP_INPUT)
-        n.grad = calloc(size, sizeof(float));
-    if (!n.val || (op != OP_INPUT && !n.grad)) {
+        ok = ok && (n.grad = calloc(size, sizeof(float)));
+    if (op == OP_PARAM)
+        ok = ok && (n.m = calloc(size, sizeof(float)))
+                && (n.v = calloc(size, sizeof(float)));
+    if (!ok) {
         free(n.val);
         free(n.grad);
+        free(n.m);
         return mlp__fail(g, "out of memory");
     }
 
@@ -79,6 +100,49 @@ int mlp_input(mlp_graph *g, int rows, int cols)
 int mlp_param(mlp_graph *g, int rows, int cols)
 {
     return mlp__push(g, OP_PARAM, -1, -1, rows, cols);
+}
+
+void mlp_set_batch(mlp_graph *g, int rows)
+{
+    for (int i = 0; i < g->n; i++) {
+        mlp_node *n = &g->nodes[i];
+        if (n->op == OP_INPUT)
+            n->rows = rows < n->cap ? rows : n->cap;
+        else if (mlp__ops[n->op].rowwise)
+            n->rows = g->nodes[n->a].rows;
+    }
+}
+
+void mlp_forward(mlp_graph *g, int node)
+{
+    if (g->err || !mlp__valid(g, node))
+        return;
+    for (int i = 0; i <= node; i++) {
+        mlp_node *n = &g->nodes[i];
+        if (mlp__ops[n->op].forward)
+            mlp__ops[n->op].forward(g, n);
+    }
+}
+
+void mlp_backward(mlp_graph *g, int loss)
+{
+    if (g->err || !mlp__valid(g, loss))
+        return;
+    if (g->nodes[loss].cap * g->nodes[loss].cols != 1) {
+        mlp__fail(g, "backward needs a 1x1 loss node");
+        return;
+    }
+    for (int i = 0; i <= loss; i++) {
+        mlp_node *n = &g->nodes[i];
+        if (n->grad)
+            memset(n->grad, 0, (size_t)n->cap * n->cols * sizeof(float));
+    }
+    g->nodes[loss].grad[0] = 1.0f;
+    for (int i = loss; i >= 0; i--) {
+        mlp_node *n = &g->nodes[i];
+        if (mlp__ops[n->op].backward)
+            mlp__ops[n->op].backward(g, n);
+    }
 }
 
 float *mlp_data(mlp_graph *g, int node)
