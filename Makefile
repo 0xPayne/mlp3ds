@@ -11,7 +11,7 @@ HDR     := include/mlp3ds.h src/mlp_internal.h
 
 DIGITS  := tools/digits.c tools/digits.h
 
-all: build/test build/test_infer build/test_digits build/train_mnist build/xor build/test_cxx
+all: build/test build/test_infer build/test_gesture build/test_digits build/train_mnist build/xor build/test_cxx
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
@@ -20,6 +20,12 @@ build/test: tests/test.c $(LIB) $(HDR)
 build/test_infer: tests/test_infer.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) -DMLP3DS_NO_TRAINING tests/test_infer.c $(LIB) -o $@ -lm
+
+GESTURE := examples/3ds-gesture/gesture.c examples/3ds-gesture/gesture.h
+
+build/test_gesture: tests/test_gesture.c $(GESTURE) $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) -Iexamples/3ds-gesture tests/test_gesture.c examples/3ds-gesture/gesture.c $(LIB) -o $@ -lm
 
 build/test_digits: tests/test_digits.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
@@ -53,6 +59,7 @@ TRAINING_CODE := mlp_backward mlp_sgd mlp_adam mlp_grad matmul_backward \
 test: all
 	./build/test
 	./build/test_infer
+	./build/test_gesture
 	! nm build/test_infer | grep -wE '_?($(subst $(eval) ,|,$(strip $(TRAINING_CODE))))'
 	./build/test_cxx
 	./build/test_digits
