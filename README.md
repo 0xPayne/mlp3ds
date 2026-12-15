@@ -77,7 +77,11 @@ Then add the folder to `SOURCES` in the template Makefile:
 SOURCES := source source/mlp3ds
 ```
 
-The template already links `-lm`, and there is nothing to configure. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
+The template already links `-lm`, and there is nothing to configure. Every library file starts with `mlp_`, so none clashes with your own file names.
+
+[`examples/3ds/main.c`](examples/3ds/main.c) is a complete 3DS program that trains XOR on the console. CI follows the steps above on a fresh copy of the template and builds it with [`tools/check_3ds_template.sh`](tools/check_3ds_template.sh).
+
+The header works from C++ as well as C. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
 ## How it works
 
@@ -140,14 +144,14 @@ The New 3DS has not been tested yet. Its faster CPU and larger memory should hel
 
 ## Adding an op
 
-Each op is a row in the `mlp__ops` table at the bottom of `src/ops.c`.
+Each op is a row in the `mlp__ops` table at the bottom of `src/mlp_ops.c`.
 
 ### An activation
 
 An activation applies one function to each number. Adding one takes four steps:
 
-1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
-2. In `src/ops.c`, write the function and its derivative, with the derivative written in terms of the output `y`. Add both to the `activations` table. Sigmoid looks like this:
+1. Add `OP_YOURS` to the `mlp_op` enum in `src/mlp_internal.h`.
+2. In `src/mlp_ops.c`, write the function and its derivative, with the derivative written in terms of the output `y`. Add both to the `activations` table. Sigmoid looks like this:
 
    ```c
    static float sigmoid(float x)       { return 1.0f / (1.0f + expf(-x)); }
@@ -170,8 +174,8 @@ An activation applies one function to each number. Adding one takes four steps:
 
 Any other op takes five steps in four files. `add_bias` is a short one to copy.
 
-1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
-2. In `src/ops.c`, write the builder. It checks the inputs' shapes and calls `mlp__push`:
+1. Add `OP_YOURS` to the `mlp_op` enum in `src/mlp_internal.h`.
+2. In `src/mlp_ops.c`, write the builder. It checks the inputs' shapes and calls `mlp__push`:
 
    ```c
    int mlp_add_bias(mlp_graph *g, int x, int bias)
@@ -205,7 +209,7 @@ Any other op takes five steps in four files. `add_bias` is a short one to copy.
 4. Add a row to `mlp__ops`. Set `rowwise` to 1 when the output has one row per input row. The output's row count then follows `mlp_set_batch`.
 5. Declare the builder in `include/mlp3ds.h`, and add a gradient check to `tests/test.c` like `test_grad_add_bias`. The check compares your backward against finite differences.
 
-New optimizers go in `src/optim.c` and loop over the `OP_PARAM` nodes.
+New optimizers go in `src/mlp_optim.c` and loop over the `OP_PARAM` nodes.
 
 ## The demo
 

@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "internal.h"
+#include "mlp_internal.h"
 
 #define NODE(id) (&g->nodes[id])
 

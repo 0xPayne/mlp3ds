@@ -28,3 +28,15 @@ jobs:
         with:
           name: mlp3ds-3dsx
           path: demo3ds/mlp3ds.3dsx
+
+  template:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: command -v curl || (apt-get update && apt-get install -y curl)
+      - run: ./tools/check_3ds_template.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mlp3ds-xor-3dsx
+          path: build/mlp3ds-xor.3dsx
