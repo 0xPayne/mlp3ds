@@ -6,7 +6,7 @@ A small neural network library in C99 that trains on the Nintendo 3DS.
 
 It has dense layers, ReLU, leaky ReLU, sigmoid, tanh, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 750 lines in six files.
 
-You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library, and it isn't part of the library.
+You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library. It is not part of the library.
 
 <p align="center">
   <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and reading them">
@@ -77,17 +77,19 @@ Then add the folder to `SOURCES` in the template Makefile:
 SOURCES := source source/mlp3ds
 ```
 
-Link `-lm`, which the template already does. There is no configuration. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
+The template already links `-lm`, and there is nothing to configure. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
 ## How it works
 
-You build a graph once, then run it many times. Every builder returns an `int` node id. Nodes are created in evaluation order, so the forward pass runs through them in order and backward runs in reverse.
+You build the network once, then run it as many times as you like. Each builder, such as `mlp_relu`, adds a node to the graph and returns its id as an `int`. `mlp_dense` adds four nodes (weights, bias, matmul and add) and returns the add. A node can only read nodes built before it, so the build order is also the run order. `mlp_forward(g, node)` runs every node up to `node` in build order. `mlp_backward(g, loss)` runs them in reverse and fills in every gradient.
 
-- **Rows are samples.** Tensors are row-major floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples. `mlp_set_batch(g, n)` runs the graph on the first `n` rows, so the same graph runs training batches and single reads.
-- **Memory is allocated at build time.** Every value, gradient and optimizer state is allocated when its node is created. Forward, backward and the optimizers never allocate, which suits a console with a fixed memory budget.
-- **Errors stick.** After the first failure, such as mismatched shapes or no memory, builders return -1 and every later call does nothing. Check `mlp_error(g)` once after building.
-- **Zeros are skipped.** Matmul skips zero inputs. An MNIST digit has 150 nonzero pixels out of 784 on average, so the demo network does about 5 times fewer multiply-adds per training sample.
-- **Results are reproducible.** Initialization uses a xorshift generator seeded by `mlp_new`, not `rand()`. Two training runs with the same seed and data write byte-identical weight files.
+Every value is a matrix of floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples of 784 numbers. `mlp_set_batch(g, n)` makes the whole graph use only the first `n` rows. The demo trains its graph on 32 digits at a time and uses the same graph to read a single drawing.
+
+All memory is allocated while you build. Forward, backward and the optimizers never allocate, so a graph that builds can train without running out of memory.
+
+When a call fails, for example on mismatched shapes or with no memory left, the graph keeps the first error message and every later call does nothing. Check `mlp_error(g)` once after building instead of after every call.
+
+Starting weights come from a xorshift generator seeded by `mlp_new`, so the same seed always gives the same starting weights.
 
 ## API
 
@@ -128,9 +130,11 @@ Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 netw
 | Read one digit | 1.23 ms |
 | Training step on a batch of 32 | 112 ms (forward 27, backward 32, Adam 53) |
 | Training in the app | about 270 digits/s |
-| Test accuracy trained on the console | 94.6% after 1 epoch, 97.4% after 4 |
+| Test accuracy, trained on the console | 94.6% after 1 epoch, 97.4% after 4 |
 
 The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.7% after 5 epochs.
+
+Matmul skips multiplications by zero. An MNIST digit has 150 nonzero pixels out of 784 on average, so training does about 5 times fewer multiply-adds per digit.
 
 The New 3DS has not been tested yet. Its faster CPU and larger memory should help, but there are no numbers for it.
 
@@ -160,7 +164,7 @@ An activation applies one function to each number. Adding one takes four steps:
        [OP_SIGMOID]      = { 1, activation_forward, activation_backward },
    ```
 
-4. Declare the builder in `include/mlp3ds.h` and add it to the `activations` list in `tests/test.c`. The tests then check its gradient and check that it can learn XOR. Add its expected values to `test_activation_values`.
+4. Declare the builder in `include/mlp3ds.h` and add it to the `activations` list in `tests/test.c`. The tests then check its gradient and that it can learn XOR. Add its expected values to `test_activation_values`.
 
 ### Any other op
 
