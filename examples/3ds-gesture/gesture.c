@@ -19,7 +19,27 @@ int gesture_net_build(gesture_net *net, int batch, uint32_t seed)
     return mlp_error(g) ? -1 : 0;
 }
 
-void gesture_features(const gesture_example *e, int start, int end, float *out)
+static float speed(const float *r)
+{
+    return sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+}
+
+/* Frames [*start, *end) of e: from the first to the last that turns at
+ * least GESTURE_MOTION of the peak. */
+static void motion(const gesture_example *e, int *start, int *end)
+{
+    float least = GESTURE_MOTION * gesture_peak(e);
+    int a = 0, b = e->frames;
+    while (a < b - 2 && speed(e->rate[a]) < least)
+        a++;
+    while (b > a + 2 && speed(e->rate[b - 1]) < least)
+        b--;
+    *start = a;
+    *end = b;
+}
+
+/* Frames [start, end) of e, resampled and divided by their RMS. */
+static void resample(const gesture_example *e, int start, int end, float *out)
 {
     float span = (float)(end - 1 - start), sum = 0.0f;
     for (int t = 0; t < GESTURE_STEPS; t++) {
@@ -39,6 +59,13 @@ void gesture_features(const gesture_example *e, int start, int end, float *out)
         out[j] *= scale;
 }
 
+void gesture_features(const gesture_example *e, float *out)
+{
+    int start, end;
+    motion(e, &start, &end);
+    resample(e, start, end, out);
+}
+
 static float distance(const float *a, const float *b)
 {
     float sum = 0.0f;
@@ -56,7 +83,7 @@ static float nearest(const gesture_example *ex, int count, const float *f,
     for (int i = 0; i < count; i++) {
         if (ex[i].label != label || i == skip)
             continue;
-        gesture_features(&ex[i], 0, ex[i].frames, g);
+        gesture_features(&ex[i], g);
         float d = distance(f, g);
         if (d < best)
             best = d;
@@ -72,7 +99,7 @@ float gesture_strangeness(const gesture_example *ex, int count,
     for (int i = 0; i < count; i++) {
         if (ex[i].label != label)
             continue;
-        gesture_features(&ex[i], 0, ex[i].frames, g);
+        gesture_features(&ex[i], g);
         float d = nearest(ex, count, g, label, i);
         if (d < INFINITY) {
             spread += d;
@@ -81,19 +108,16 @@ float gesture_strangeness(const gesture_example *ex, int count,
     }
     if (!n)
         return INFINITY;
-    gesture_features(e, 0, e->frames, f);
+    gesture_features(e, f);
     return nearest(ex, count, f, label, -1) / (spread / n + 1e-6f);
 }
 
 float gesture_peak(const gesture_example *e)
 {
     float peak = 0.0f;
-    for (int t = 0; t < e->frames; t++) {
-        const float *r = e->rate[t];
-        float speed = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-        if (speed > peak)
-            peak = speed;
-    }
+    for (int t = 0; t < e->frames; t++)
+        if (speed(e->rate[t]) > peak)
+            peak = speed(e->rate[t]);
     return peak;
 }
 
@@ -124,9 +148,12 @@ float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
     memset(y, 0, (size_t)net->batch * GESTURE_CLASSES * sizeof(float));
     for (int b = 0; b < net->batch; b++) {
         const gesture_example *e = &ex[next(rng) % count];
-        int trim = e->frames / 10 + 1;
-        int start = next(rng) % trim, end = e->frames - next(rng) % trim;
-        gesture_features(e, start, end, x + b * GESTURE_FEATURES);
+        int start, end;
+        motion(e, &start, &end);
+        int trim = (end - start) / 10 + 1;
+        start += next(rng) % trim;
+        end -= next(rng) % trim;
+        resample(e, start, end, x + b * GESTURE_FEATURES);
         y[b * GESTURE_CLASSES + e->label] = 1.0f;
     }
     mlp_forward(net->g, net->loss);
@@ -137,7 +164,7 @@ float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
 
 int gesture_classify(gesture_net *net, const gesture_example *e, float *p)
 {
-    gesture_features(e, 0, e->frames, mlp_data(net->g, net->x));
+    gesture_features(e, mlp_data(net->g, net->x));
     mlp_forward(net->g, net->probs);
     int best = mlp_argmax(net->g, net->probs, 0);
     *p = mlp_data(net->g, net->probs)[best];

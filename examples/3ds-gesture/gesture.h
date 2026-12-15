@@ -37,9 +37,13 @@ typedef struct {
  * 0 on success, -1 if the graph could not be built. */
 int gesture_net_build(gesture_net *net, int batch, uint32_t seed);
 
-/* Frames [start, end) of e resampled to GESTURE_STEPS and divided by their
- * RMS, so a small and a large turn of the same shape look alike. */
-void gesture_features(const gesture_example *e, int start, int end, float *out);
+/* The frames of e where it turns at least this share of its fastest, so
+ * the still moments before and after the motion do not count. */
+#define GESTURE_MOTION 0.2f
+
+/* The motion in e resampled to GESTURE_STEPS and divided by its RMS, so a
+ * small and a large turn of the same shape look alike. */
+void gesture_features(const gesture_example *e, float *out);
 
 /* How far e is from the taught examples of gesture `label`: the distance
  * from its features to the nearest one, divided by the usual distance
