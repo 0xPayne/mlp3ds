@@ -1,6 +1,6 @@
 /*
- * Loads the file tests/test_export.py exported from PyTorch and checks that
- * this graph gives the outputs PyTorch gave on the same inputs.
+ * Loads the file tests/test_export.py exported and checks that this graph
+ * gives the outputs the exported model gave on the same inputs.
  */
 #include <math.h>
 #include <stdio.h>
@@ -44,6 +44,6 @@ int main(void)
     for (int i = 0; i < BATCH * 3; i++)
         worst = fmaxf(worst, fabsf(mlp_data(g, out)[i] - want[i]));
     mlp_free(g);
-    printf("max difference from PyTorch: %g\n", worst);
+    printf("max difference from the exported model: %g\n", worst);
     return worst < 1e-5f ? 0 : 1;
 }

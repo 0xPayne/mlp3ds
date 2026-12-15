@@ -7,8 +7,9 @@ export() takes an nn.Sequential of Linear, ReLU, LeakyReLU(0.01), Sigmoid,
 Tanh and Softmax(dim=1) layers. Dropout, Identity and Flatten are skipped.
 
 For other libraries, call write_mlp3() with the params in mlp3ds order: for
-each dense layer, W as inputs x units, then b as 1 x units. A Keras Dense
-layer's get_weights() is already in that layout:
+each dense layer, W as inputs x units, then b as 1 x units. A Keras
+Sequential of Dense layers with biases (the default) is already in that layout.
+Build the matching graph in C by hand:
 
     write_mlp3("net.mlp3", [w.reshape(1, -1) if w.ndim == 1 else w
                             for layer in model.layers for w in layer.get_weights()])

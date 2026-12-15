@@ -50,7 +50,7 @@ test: all
 	cd build && ./xor | tee xor.out
 	awk '{ if (($$1 != $$3) != ($$NF > 0.5)) bad = 1 } END { exit bad }' build/xor.out
 
-# Needs Python with numpy and torch.
+# Needs Python with numpy, torch and keras.
 PYTHON  ?= python3
 
 test-export: build/test_export
