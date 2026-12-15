@@ -7,7 +7,7 @@
  * drift and noise. Taught, as the example's cards show them: Nod, away and
  * back around x; Shake, back and forth twice around y; Steer, away and back
  * around z. Never taught: one-way turns around z and x, a single shake, and a
- * diagonal turn. Moving the console without turning it gives only drift and
+ * diagonal turn, and a nod towards you instead of away. Moving the console without turning it gives only drift and
  * noise, which gesture_peak must tell apart.
  */
 #include <math.h>
@@ -19,7 +19,7 @@
 #define TEST   60
 #define STEPS  300
 #define MOVED  -1   /* a kind: moved, not turned */
-#define KINDS  7    /* 0 to 2 taught, 3 to 6 not */
+#define KINDS  8    /* 0 to 2 taught, 3 to 7 not */
 
 static uint32_t rng = 7;
 
@@ -39,12 +39,19 @@ static void record(gesture_example *e, int kind)
     e->label = kind < GESTURE_CLASSES ? kind : -1;
     for (int c = 0; c < 3; c++)
         bias[c] = uniform(-5, 5);
+    /* A is pressed a moment before the motion and let go a moment after. */
+    int lead = (int)uniform(0, e->frames / 4), tail = (int)uniform(0, e->frames / 4);
+    int len = e->frames - lead - tail;
     for (int t = 0; t < e->frames; t++) {
-        float s = (float)t / (e->frames - 1);
-        float bump = size * sinf(pi * s), twist = size * sinf(2 * pi * s);
         float *r = e->rate[t];
+        for (int c = 0; c < 3; c++)   /* a hand is never quite still */
+            r[c] = bias[c] + uniform(-3, 3);
+        if (t < lead || t >= lead + len)
+            continue;
+        float s = (float)(t - lead) / (len - 1);
+        float bump = size * sinf(pi * s), twist = size * sinf(2 * pi * s);
         for (int c = 0; c < 3; c++)   /* noise of up to 10 deg/s when moved */
-            r[c] = bias[c] + uniform(-0.1f, 0.1f) * (kind == MOVED ? 100 : size);
+            r[c] += uniform(-0.1f, 0.1f) * (kind == MOVED ? 100 : size);
         switch (kind) {
         case 0: r[0] += twist; break;                    /* Nod */
         case 1: r[1] += size * sinf(4 * pi * s); break;  /* Shake */
@@ -53,6 +60,7 @@ static void record(gesture_example *e, int kind)
         case 4: r[0] += bump; break;
         case 5: r[1] += twist; break;                    /* one shake, not two */
         case 6: r[0] += 0.7f * bump; r[1] += 0.7f * bump; break;
+        case 7: r[0] -= twist; break;                    /* Nod, towards you */
         }
     }
 }
@@ -85,7 +93,7 @@ int main(void)
         return 1;
     }
 
-    int right = 0, turned = 0, moved = 0, rejected = 0;
+    int right = 0, turned = 0, moved = 0, rejected = 0, passed[KINDS] = { 0 };
     float novel_p = 0;
     for (int i = 0; i < TEST; i++) {
         float p;
@@ -99,8 +107,10 @@ int main(void)
         record(&test, GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES));
         guess = gesture_classify(&infer, &test, &p);
         novel_p += p;
-        rejected += gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
-                    > GESTURE_MAX_STRANGENESS;
+        int strange = gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
+                      > GESTURE_MAX_STRANGENESS;
+        rejected += strange;
+        passed[GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES)] += !strange;
 
         record(&test, MOVED);
         moved += gesture_peak(&test) < GESTURE_MIN_TURN;
@@ -108,6 +118,9 @@ int main(void)
     printf("gesture: loss %.3f after %d steps, %d of %d taught gestures right, "
            "%d of %d untaught ones turned down (the network alone gave them p %.2f)\n",
            loss, STEPS, right, TEST, rejected, TEST, novel_p / TEST);
+    for (int k = GESTURE_CLASSES; k < KINDS; k++)
+        if (passed[k])
+            printf("  untaught kind %d passed as a gesture %d times\n", k, passed[k]);
     if (turned != TEST || moved != TEST) {
         fprintf(stderr, "gesture_peak: %d of %d turns and %d of %d moves told apart\n",
                 turned, TEST, moved, TEST);
