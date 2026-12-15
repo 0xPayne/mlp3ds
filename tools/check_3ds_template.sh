@@ -1,5 +1,5 @@
 #!/bin/sh
-# Follow the README's "Adding it to a 3DS project" steps on a fresh copy of
+# Follow the README's "Add it to your 3DS project" steps on a fresh copy of
 # the devkitPro 3DS template, then build an example with it: its .c and .h files, and
 # its data/ folder if it has one, and any extra CFLAGS. Needs devkitARM.
 # Leaves build/NAME.3dsx.
