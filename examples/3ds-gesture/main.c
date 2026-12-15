@@ -188,10 +188,8 @@ static void loop(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         ui.seconds = (svcGetSystemTick() - begin) / (CPU_TICKS_PER_MSEC * 1000.0f);
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-        C2D_SceneBegin(top);
-        ui_draw_top(&ui);
-        C2D_SceneBegin(bottom);
-        ui_draw_bottom(&ui);
+        ui_draw_top(top, &ui);
+        ui_draw_bottom(bottom, &ui);
         C3D_FrameEnd(0);
 
         u64 now = svcGetSystemTick();

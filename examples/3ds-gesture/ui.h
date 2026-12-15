@@ -5,6 +5,8 @@
 #ifndef UI_H
 #define UI_H
 
+#include <citro2d.h>
+
 #include "gesture.h"
 
 typedef enum {
@@ -35,7 +37,9 @@ typedef struct {
 
 void ui_init(void);
 void ui_exit(void);
-void ui_draw_top(const ui_state *s);      /* 400 x 240 */
-void ui_draw_bottom(const ui_state *s);   /* 320 x 240 */
+/* Each clears its screen, colour and depth, and draws it. Inside
+ * C3D_FrameBegin and C3D_FrameEnd. */
+void ui_draw_top(C3D_RenderTarget *target, const ui_state *s);      /* 400 x 240 */
+void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s);   /* 320 x 240 */
 
 #endif

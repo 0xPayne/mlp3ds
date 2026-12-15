@@ -190,10 +190,11 @@ static void card(const ui_state *s, int g)
         text(cx + 30, y + 143, 0.4f, DIM, 0, "+%d", n - 5);
 }
 
-void ui_draw_top(const ui_state *s)
+void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
 {
     C2D_TextBufClear(text_buf);
-    C2D_DrawRectSolid(0, 0, 0.5f, 400, 240, BG);
+    C2D_TargetClear(target, BG);
+    C2D_SceneBegin(target);
     for (int g = 0; g < GESTURE_CLASSES; g++)
         card(s, g);
 
@@ -249,9 +250,10 @@ void ui_draw_top(const ui_state *s)
     text(200, 212, 0.45f, DIM, C2D_AlignCenter, "%s", small);
 }
 
-void ui_draw_bottom(const ui_state *s)
+void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
 {
-    C2D_DrawRectSolid(0, 0, 0.5f, 320, 240, BG);
+    C2D_TargetClear(target, BG);
+    C2D_SceneBegin(target);
     text(12, 8, 0.45f, TEXT, 0, "Gyroscope");
     text(308, 8, 0.45f, DIM, C2D_AlignRight, "slowest frame %.1f ms", s->slowest_ms);
 
