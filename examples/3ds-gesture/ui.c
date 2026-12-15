@@ -21,7 +21,6 @@
 #define CARD_W 124
 #define CARD_H 160
 
-static const char *const names[GESTURE_CLASSES] = { "Tilt", "Steer", "Twist" };
 
 static C2D_TextBuf text_buf;
 
@@ -56,18 +55,21 @@ static void outline(float x, float y, float w, float h, float t, u32 color)
     C2D_DrawRectSolid(x + w - t, y, 0.5f, t, h, color);
 }
 
-/* The console icon is drawn in its own frame, centred on (0, 0), which the
- * animation squashes or turns to act out each gesture. */
+/* The console icon is drawn in its own frame, centred on (0, 0). A pose
+ * squashes, turns or tips that frame: away_y narrows the top edge, as when
+ * the top tips away from you, and away_x narrows one side, as when the
+ * console turns left or right. */
 typedef struct {
-    float cx, cy, sx, sy, c, s;
+    float cx, cy, sx, sy, c, s, away_y, away_x;
 } frame;
 
 static void at(const frame *f, float x, float y, float *ox, float *oy)
 {
-    x *= f->sx;
-    y *= f->sy;
-    *ox = f->cx + x * f->c - y * f->s;
-    *oy = f->cy + x * f->s + y * f->c;
+    float px = x * (1 + f->away_y * y / 40), py = y * (1 + f->away_x * x / 30);
+    px *= f->sx;
+    py *= f->sy;
+    *ox = f->cx + px * f->c - py * f->s;
+    *oy = f->cy + px * f->s + py * f->c;
 }
 
 static void box(const frame *f, float x, float y, float w, float h, u32 color)
@@ -121,9 +123,9 @@ static void head(float x, float y, float dx, float dy, u32 color)
                      x - 3 * dx - 5 * dy, y - 3 * dy + 5 * dx, color, 0.5f);
 }
 
-/* An elliptical arc from angle a0 to a1, with a head at each end: the
- * gestures go one way and back. */
-static void arc(float cx, float cy, float rx, float ry, float a0, float a1, u32 color)
+/* An elliptical arc from angle a0 to a1, with a head at the end, and at the
+ * start too when both is set. */
+static void arc(float cx, float cy, float rx, float ry, float a0, float a1, int both, u32 color)
 {
     const int n = 24;
     float px = cx + rx * cosf(a0), py = cy + ry * sinf(a0);
@@ -135,59 +137,90 @@ static void arc(float cx, float cy, float rx, float ry, float a0, float a1, u32 
         px = x;
         py = y;
     }
-    head(cx + rx * cosf(a0), cy + ry * sinf(a0), rx * sinf(a0), -ry * cosf(a0), color);
+    if (both)
+        head(cx + rx * cosf(a0), cy + ry * sinf(a0), rx * sinf(a0), -ry * cosf(a0), color);
     head(cx + rx * cosf(a1), cy + ry * sinf(a1), -rx * sinf(a1), ry * cosf(a1), color);
+}
+
+/* An arrow pointing away from you, into the screen: it narrows as it goes up,
+ * like a road drawn in perspective. */
+static void away(float cx, float y0, float y1, u32 color)
+{
+    C2D_DrawTriangle(cx - 4, y0, color, cx + 4, y0, color, cx + 1.5f, y1 + 5, color, 0.5f);
+    C2D_DrawTriangle(cx - 4, y0, color, cx + 1.5f, y1 + 5, color, cx - 1.5f, y1 + 5, color, 0.5f);
+    C2D_DrawTriangle(cx - 6, y1 + 6, color, cx + 6, y1 + 6, color, cx, y1, color, 0.5f);
+}
+
+/* The three gestures, each a motion people already know, with its own
+ * rhythm: one nod, two quick shakes, one turn. Each card acts its gesture out
+ * on a loop: the motion takes the first half of the loop, then it rests. */
+#define LOOP 2.4f
+
+typedef struct {
+    const char *name, *how;
+} look;
+
+static const look looks[GESTURE_CLASSES] = {
+    { "Nod",   "Tip the top away" },
+    { "Shake", "Twist left, right" },
+    { "Steer", "Turn like a wheel" },
+};
+
+static frame pose(int g, float cx, float cy, float seconds)
+{
+    float u = fmodf(seconds, LOOP) / (LOOP / 2);
+    frame f = { cx, cy, 0.85f, 0.85f, 1, 0, 0, 0 };
+    if (u >= 1)
+        return f;
+    if (g == 0) {                          /* away and back */
+        float a = sinf(PI * u);
+        f.sy *= cosf(0.7f * a);
+        f.away_y = 0.3f * a;
+    } else if (g == 1) {                   /* left, right, left, right */
+        float a = sinf(4 * PI * u);
+        f.sx *= cosf(0.6f * a);
+        f.away_x = 0.3f * a;
+    } else {                               /* clockwise and back */
+        float a = 0.45f * sinf(PI * u);
+        f.c = cosf(a);
+        f.s = sinf(a);
+    }
+    return f;
 }
 
 static void card(const ui_state *s, int g)
 {
-    float x = 8 + g * (CARD_W + 6), y = 8, cx = x + CARD_W / 2, cy = y + 66;
+    float x = 8 + g * (CARD_W + 6), y = 8, cx = x + CARD_W / 2, cy = y + 62;
     int matched = s->show == SHOW_GESTURE && s->gesture == g;
     int testing = s->show == SHOW_TESTING || s->show == SHOW_GESTURE
                || s->show == SHOW_UNKNOWN || s->show == SHOW_LEARNING;
     int picked = s->teaching == g && !testing;
-    int moving = matched || (picked && s->show == SHOW_TEACHING);
     u32 lit = matched ? BEST : picked ? ACCENT : DIM;
 
     C2D_DrawRectSolid(x, y, 0.5f, CARD_W, CARD_H, PANEL);
     if (matched || picked)
         outline(x, y, CARD_W, CARD_H, 2, lit);
 
-    /* Act the gesture out: tilting foreshortens the console, steering turns
-     * it, twisting narrows it. */
-    float swing = moving ? sinf(2 * PI * s->seconds / 1.2f) : 0.0f;
-    frame f = { cx, cy, 1, 1, 1, 0 };
+    frame f = pose(g, cx, cy, s->seconds);
+    console(&f, matched ? C2D_Color32(0x5c, 0x7a, 0x62, 0xff) : BODY, lit);
     if (g == 0)
-        f.sy = cosf(0.6f * swing);
+        away(cx, cy - 34, cy - 54, lit);
     else if (g == 1)
-        f.c = cosf(0.35f * swing), f.s = sinf(0.35f * swing);
+        arc(cx, cy + 38, 34, 6, 0.0f, PI, 1, lit);
     else
-        f.sx = cosf(0.7f * swing);
-    /* The axis each gesture turns around, and an arrow around it. */
-    if (g == 0) {
-        C2D_DrawRectSolid(cx - 52, cy - 0.75f, 0.5f, 104, 1.5f, RULE);
-        console(&f, matched ? C2D_Color32(0x5c, 0x7a, 0x62, 0xff) : BODY, lit);
-        arc(cx + 44, cy, 7, 24, -0.5f * PI, 0.5f * PI, lit);
-    } else if (g == 1) {
-        console(&f, matched ? C2D_Color32(0x5c, 0x7a, 0x62, 0xff) : BODY, lit);
-        C2D_DrawCircleSolid(cx, cy, 0.5f, 2.5f, RULE);
-        arc(cx, cy, 46, 46, 1.15f * PI, 1.85f * PI, lit);
-    } else {
-        C2D_DrawRectSolid(cx - 0.75f, cy - 50, 0.5f, 1.5f, 104, RULE);
-        console(&f, matched ? C2D_Color32(0x5c, 0x7a, 0x62, 0xff) : BODY, lit);
-        arc(cx, cy + 46, 34, 7, 0.0f, PI, lit);
-    }
+        arc(cx, cy, 42, 42, 1.25f * PI, 1.75f * PI, 0, lit);
 
-    text(cx, y + 124, 0.6f, matched || picked ? lit : TEXT, C2D_AlignCenter, "%s", names[g]);
+    text(cx, y + 108, 0.6f, matched || picked ? lit : TEXT, C2D_AlignCenter, "%s", looks[g].name);
+    text(cx, y + 131, 0.4f, DIM, C2D_AlignCenter, "%s", looks[g].how);
 
     /* One dot per example, up to the five that feel right. */
     int n = s->counts[g];
     for (int k = 0; k < 5; k++) {
-        float dx = cx - 20 + 10 * k, dy = y + 150;
+        float dx = cx - 20 + 10 * k, dy = y + 151;
         C2D_DrawCircleSolid(dx, dy, 0.5f, 3, k < n ? lit : RULE);
     }
     if (n > 5)
-        text(cx + 30, y + 143, 0.4f, DIM, 0, "+%d", n - 5);
+        text(cx + 30, y + 144, 0.4f, DIM, 0, "+%d", n - 5);
 }
 
 void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
@@ -198,7 +231,7 @@ void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
     for (int g = 0; g < GESTURE_CLASSES; g++)
         card(s, g);
 
-    const char *big = "", *name = names[s->gesture];
+    const char *big = "", *name = looks[s->gesture].name;
     char small[80] = "";
     u32 color = TEXT;
     switch (s->show) {
@@ -208,8 +241,8 @@ void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
                  : "Pick one with the D-pad, hold A and move the console");
         break;
     case SHOW_TEACHING:
-        big = names[s->teaching];
-        snprintf(small, sizeof small, "Do the gesture, then let go of A");
+        big = looks[s->teaching].name;
+        snprintf(small, sizeof small, "%s, then let go of A", looks[s->teaching].how);
         color = ACCENT;
         break;
     case SHOW_TESTING:
