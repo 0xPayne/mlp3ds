@@ -110,7 +110,7 @@ CFLAGS	+=	-DMLP3DS_NO_TRAINING
 
 With the installed library, link `-lmlp3ds-infer` instead of `-lmlp3ds` and keep the `CFLAGS` line.
 
-Graphs then keep no gradients and no optimizer state. The demo's 784-128-10 network reading one drawing takes 413 KB instead of 1.64 MB, as `mlp_bytes` reports. The library's code shrinks from 8.6 KB to 6.0 KB. `mlp_backward`, `mlp_sgd`, `mlp_adam` and `mlp_grad` are left out, so calling one fails to build. CI builds `examples/3ds-embedded` this way.
+Graphs then keep no gradients and no optimizer state. The demo's 784-128-10 network reading one drawing takes 403 KB instead of 1,597 KB, as `mlp_bytes` reports. The library's code shrinks from 8.6 KB to 6.0 KB. `mlp_backward`, `mlp_sgd`, `mlp_adam` and `mlp_grad` are left out, so calling one fails to build. CI builds `examples/3ds-embedded` this way.
 
 The header works from C++ as well as C. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
@@ -191,18 +191,26 @@ Weight files start with `MLP3` and a version number, then the param count. Each 
 
 ## On an Old 3DS
 
-Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 network:
+Measured on an Old 3DS (268 MHz ARM11, one core, no NEON) with [`tools/bench-3ds`](tools/bench-3ds/main.c). A frame at 60 fps is 16.7 ms.
+
+| Network | Read one sample | Train on 16 samples | Memory to read | Memory to train |
+|---|---|---|---|---|
+| XOR 2-8-2 | 0.009 ms | 0.30 ms | 1.2 KB | 5.3 KB |
+| Gestures 60-32-3 | 0.082 ms | 4.0 ms | 9.6 KB | 50 KB |
+| Digits 784-128-10 | 5.2 ms | 152 ms | 403 KB | 1,692 KB |
+
+A gesture-sized network reads in half a percent of a frame. One training step takes a quarter of a frame, so a thread below the main loop's priority can train it between frames, as `examples/3ds-gesture` does.
+
+Times are the median of 7 rounds, and two runs agreed within 1%. A training step is forward, backward and Adam. Memory to read is with `-DMLP3DS_NO_TRAINING`. The inputs are random, so none are zero. Real inputs with zeros run faster, because matmul skips multiplications by zero.
+
+The digit app shows that. An MNIST drawing has 150 nonzero pixels out of 784 on average, so reading one takes 1.23 ms instead of 5.2. In the app:
 
 | | |
 |---|---|
-| Read one digit | 1.23 ms |
-| Training step on a batch of 32 | 112 ms (forward 27, backward 32, Adam 53) |
-| Training in the app | about 270 digits/s |
+| Training | about 270 digits/s |
 | Test accuracy, trained on the console | 94.6% after 1 epoch, 97.4% after 3 |
 
 The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.7% after 5 epochs.
-
-Matmul skips multiplications by zero. An MNIST digit has 150 nonzero pixels out of 784 on average, so training does about 5 times fewer multiply-adds per digit.
 
 The New 3DS has not been tested yet. Its faster CPU and larger memory should help, but there are no numbers for it.
 
