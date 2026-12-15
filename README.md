@@ -2,7 +2,7 @@
 
 A small neural network library in C99 that trains on the Nintendo 3DS.
 
-It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 670 lines, so you can read it in an afternoon.
+It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 700 lines, so you can read it in an afternoon.
 
 You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library, and it isn't part of the library.
 
@@ -82,12 +82,12 @@ You build a graph once, then run it many times. Every builder returns an `int` n
 - **Rows are samples.** Tensors are row-major floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples. `mlp_set_batch(g, n)` runs the graph on the first `n` rows, so one graph serves both training batches and single reads.
 - **Memory is allocated at build time.** Every value, gradient and optimizer state is allocated when its node is created. Forward, backward and the optimizers never allocate, which suits a console with a fixed memory budget.
 - **Errors stick.** After the first failure, such as mismatched shapes or no memory, builders return -1 and every later call does nothing. Check `mlp_error(g)` once after building.
-- **Zeros are skipped.** Matmul skips zero inputs. A drawn digit is mostly blank, so this cuts training work about 6 times on MNIST.
+- **Zeros are skipped.** Matmul skips zero inputs. An MNIST digit lights 150 of its 784 pixels on average, so the demo network does about 5 times fewer multiply-adds per training sample.
 - **Results are reproducible.** Initialization uses a xorshift generator seeded by `mlp_new`, not `rand()`. Two training runs with the same seed and data write byte-identical weight files.
 
 ## API
 
-All of it is in [`include/mlp3ds.h`](include/mlp3ds.h).
+All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds the version as a string, and `MLP3DS_VERSION_MAJOR`, `_MINOR` and `_PATCH` hold it as numbers.
 
 | Function | What it does |
 |---|---|
@@ -124,6 +124,8 @@ Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 netw
 | Test accuracy trained on the console | 94.6% after 1 epoch, 97.4% after 4 |
 
 The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.8% after 5 epochs.
+
+The New 3DS has not been tested yet. Its faster CPU and larger memory should help, but there are no numbers for it.
 
 ## Adding an op
 
@@ -193,6 +195,12 @@ The 3DS app needs [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `
 make -C demo3ds
 ```
 
+## Credits
+
+- [MNIST](https://yann.lecun.com/exdb/mnist/) by Yann LeCun, Corinna Cortes and Christopher Burges. It is distributed under the Creative Commons Attribution-Share Alike 3.0 license. MNIST is bundled in the release `.3dsx`, and the shipped weights in `demo3ds/romfs/digits.mlp3` were trained on it.
+- [devkitPro](https://devkitpro.org), whose devkitARM, libctru, citro2d and citro3d build the demo app.
+- [3ds-recorder](https://github.com/BolgarMaxym97/3ds-recorder), which recorded the demo GIFs on a real Old 3DS.
+
 ## License
 
-MIT
+The code is MIT. MNIST and the weights trained on it keep MNIST's license, above.
