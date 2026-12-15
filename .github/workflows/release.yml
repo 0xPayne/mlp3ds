@@ -18,11 +18,13 @@ jobs:
       - run: command -v curl || (apt-get update && apt-get install -y curl)
       - run: ./tools/fetch_mnist.sh
       - run: make -C demo3ds
+      - run: make -C examples/3ds-gesture
       - run: make dist-3ds
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             demo3ds/mlp3ds.3dsx
+            examples/3ds-gesture/mlp3ds-gesture.3dsx
             build/mlp3ds-3ds.tar.gz
           body_path: .github/release-notes.md
           generate_release_notes: true

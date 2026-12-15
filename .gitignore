@@ -62,6 +62,9 @@ build/
 demo3ds/*.elf
 demo3ds/*.smdh
 demo3ds/*.3dsx
+examples/3ds-gesture/*.elf
+examples/3ds-gesture/*.smdh
+examples/3ds-gesture/*.3dsx
 demo3ds/romfs/*-ubyte
 
 # Screen recordings; only the GIFs are committed
