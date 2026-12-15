@@ -1,5 +1,7 @@
 # mlp3ds
 
+[![CI](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml/badge.svg)](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml)
+
 A small neural network library in C99 that trains on the Nintendo 3DS.
 
 It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 700 lines, so you can read it in an afternoon.
