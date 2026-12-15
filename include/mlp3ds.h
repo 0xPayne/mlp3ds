@@ -11,6 +11,7 @@
 #ifndef MLP3DS_H
 #define MLP3DS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -67,6 +68,14 @@ void mlp_adam(mlp_graph *g, float lr);
  * leaves the graph unchanged. */
 int mlp_save(const mlp_graph *g, const char *path);
 int mlp_load(mlp_graph *g, const char *path);
+
+/* The same, to and from memory: weights built into the program, save data,
+ * or a copy of another graph's weights. mlp_save_size is the bytes a save
+ * takes, 0 for a failed graph. mlp_save_mem needs a buffer at least that big.
+ * mlp_load_mem needs exactly that many bytes, at any alignment. */
+size_t mlp_save_size(const mlp_graph *g);
+int mlp_save_mem(const mlp_graph *g, void *buf, size_t size);
+int mlp_load_mem(mlp_graph *g, const void *data, size_t size);
 
 /* A node's values or grads, row after row, mlp_rows by mlp_cols. Write an
  * input's samples through mlp_data. Inputs have no grad, so mlp_grad returns

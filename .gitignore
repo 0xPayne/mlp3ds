@@ -56,7 +56,7 @@ dkms.conf
 
 # Build output
 build/
-data/
+/data/
 
 # 3DS build output
 demo3ds/*.elf
