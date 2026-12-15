@@ -1,16 +1,17 @@
 CC      ?= cc
+CXX     ?= c++
 CFLAGS  ?= -O2
 FLAGS   := -std=c99 -Wall -Wextra -Wpedantic -Iinclude $(CFLAGS)
 SAN     := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 LIB     := $(wildcard src/*.c)
-HDR     := include/mlp3ds.h src/internal.h
+HDR     := include/mlp3ds.h src/mlp_internal.h
 
 .PHONY: all test clean
 
 DIGITS  := tools/digits.c tools/digits.h
 
-all: build/test build/test_digits build/train_mnist build/xor
+all: build/test build/test_digits build/train_mnist build/xor build/test_cxx
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
@@ -24,14 +25,21 @@ build/xor: examples/xor.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) examples/xor.c $(LIB) -o $@ -lm
 
+# The library compiled as C, linked into a C++ program.
+build/test_cxx: tests/test_cxx.cpp $(LIB) $(HDR)
+	@mkdir -p build/c
+	cd build/c && $(CC) $(FLAGS:-Iinclude=-I../../include) -c $(addprefix ../../,$(LIB))
+	$(CXX) -Wall -Wextra -Iinclude tests/test_cxx.cpp build/c/*.o -o $@ -lm
+
 build/%: tools/%.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $< tools/digits.c $(LIB) -o $@ -lm
 
 # The README's example must be examples/xor.c, and it must learn XOR:
 # p is above 0.5 exactly when the two inputs differ.
-test: build/test build/test_digits build/xor
+test: build/test build/test_digits build/xor build/test_cxx
 	./build/test
+	./build/test_cxx
 	./build/test_digits
 	awk '/^## Example/{f=1} f && /^```c$$/{c=1; next} c && /^```$$/{exit} c' README.md \
 		| diff - examples/xor.c

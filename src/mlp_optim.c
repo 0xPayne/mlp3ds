@@ -1,6 +1,6 @@
 #include <math.h>
 
-#include "internal.h"
+#include "mlp_internal.h"
 
 void mlp_sgd(mlp_graph *g, float lr, float momentum)
 {

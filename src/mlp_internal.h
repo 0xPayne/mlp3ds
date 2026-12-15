@@ -1,5 +1,5 @@
-#ifndef MLP3DS_INTERNAL_H
-#define MLP3DS_INTERNAL_H
+#ifndef MLP3DS_MLP_INTERNAL_H
+#define MLP3DS_MLP_INTERNAL_H
 
 #include "mlp3ds.h"
 

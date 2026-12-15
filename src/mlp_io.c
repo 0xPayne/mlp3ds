@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "internal.h"
+#include "mlp_internal.h"
 
 #define VERSION 1u
 

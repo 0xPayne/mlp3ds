@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "internal.h"
+#include "mlp_internal.h"
 
 /* What mlp_new returns when it cannot allocate: a graph that has already
  * failed, so the caller finds out from mlp_error like any other failure. */

@@ -8,7 +8,7 @@ include $(DEVKITARM)/3ds_rules
 TARGET  := mlp3ds
 CTRU    := $(DEVKITPRO)/libctru
 SOURCES := main.c ../tools/digits.c $(wildcard ../src/*.c)
-HEADERS := ../include/mlp3ds.h ../src/internal.h ../tools/digits.h
+HEADERS := ../include/mlp3ds.h ../src/mlp_internal.h ../tools/digits.h
 MNIST   := train-images-idx3-ubyte train-labels-idx1-ubyte \
            t10k-images-idx3-ubyte t10k-labels-idx1-ubyte
 

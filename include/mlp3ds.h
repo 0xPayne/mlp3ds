@@ -13,10 +13,14 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define MLP3DS_VERSION_MAJOR 0
 #define MLP3DS_VERSION_MINOR 3
-#define MLP3DS_VERSION_PATCH 0
-#define MLP3DS_VERSION       "0.3.0"
+#define MLP3DS_VERSION_PATCH 1
+#define MLP3DS_VERSION       "0.3.1"
 
 typedef struct mlp_graph mlp_graph;
 
@@ -62,5 +66,9 @@ float *mlp_data(mlp_graph *g, int node);
 float *mlp_grad(mlp_graph *g, int node);
 int    mlp_rows(const mlp_graph *g, int node);
 int    mlp_cols(const mlp_graph *g, int node);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
