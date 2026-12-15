@@ -4,11 +4,15 @@
     export(model, "net.mlp3")   # prints the C that builds the matching graph
 
 export() takes an nn.Sequential of Linear, ReLU, LeakyReLU(0.01), Sigmoid,
-Tanh and Softmax(dim=1) layers. Dropout, Identity and Flatten are skipped.
+Tanh and Softmax(dim=1 or -1) layers. Dropout, Identity and Flatten are
+skipped. A model trained with CrossEntropyLoss ends at its last Linear, so the
+C graph gives logits: add nn.Softmax(dim=1) before exporting for
+probabilities. mlp_argmax picks the same class either way.
 
 For other libraries, call write_mlp3() with the params in mlp3ds order: for
 each dense layer, W as inputs x units, then b as 1 x units. A Keras
-Sequential of Dense layers with biases (the default) is already in that layout.
+Sequential of Dense layers with biases (the default) is already in that
+layout; every layer with weights must be such a Dense.
 Build the matching graph in C by hand:
 
     write_mlp3("net.mlp3", [w.reshape(1, -1) if w.ndim == 1 else w
@@ -22,7 +26,10 @@ VERSION = 1
 
 
 def write_mlp3(path, params):
-    """Write 2-D float matrices in the order the C graph builds its params."""
+    """Write 2-D float matrices in the order the C graph builds its params.
+
+    For PyTorch use export(): a Linear stores W as units x inputs.
+    """
     mats = [np.asarray(p, dtype="<f4") for p in params]
     for i, m in enumerate(mats):
         if m.ndim != 2:

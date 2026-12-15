@@ -1,74 +1,15 @@
-# Prerequisites
-*.d
-
-# Object files
-*.o
-*.ko
-*.obj
-*.elf
-
-# Linker output
-*.ilk
-*.map
-*.exp
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Libraries
-*.lib
-*.a
-*.la
-*.lo
-
-# Shared objects (inc. Windows DLLs)
-*.dll
-*.so
-*.so.*
-*.dylib
-
-# Executables
-*.exe
-*.out
-*.app
-*.i*86
-*.x86_64
-*.hex
-
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
-
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
-
-# debug information files
-*.dwo
-
-# Build output
+# Host builds, the 3DS portlib and tools/check_3ds_template.sh output
 build/
+# MNIST, from tools/fetch_mnist.sh
 /data/
 
-# 3DS build output
-demo3ds/*.elf
-demo3ds/*.smdh
-demo3ds/*.3dsx
-examples/3ds-gesture/*.elf
-examples/3ds-gesture/*.smdh
-examples/3ds-gesture/*.3dsx
-demo3ds/romfs/*-ubyte
+# 3DS app builds
+*.elf
+*.smdh
+*.3dsx
+examples/3ds-digits/romfs/*-ubyte
 
 # Screen recordings; only the GIFs are committed
 media/*.mp4
 
-# Python
 __pycache__/

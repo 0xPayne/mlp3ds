@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: ./tools/fetch_mnist.sh
-      - run: make all test CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+      - run: make test CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
 
   export:
     runs-on: ubuntu-latest
@@ -33,16 +33,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: command -v curl || (apt-get update && apt-get install -y curl)
       - run: ./tools/fetch_mnist.sh
-      - run: make -C demo3ds
-      - run: make -C examples/3ds-gesture
-      - run: make size-3ds dist-3ds
+      - run: make size-3ds release-3ds
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mlp3ds-3dsx
-          path: |
-            demo3ds/mlp3ds.3dsx
-            examples/3ds-gesture/mlp3ds-gesture.3dsx
-            build/mlp3ds-3ds.tar.gz
+          path: build/release/*
 
   template:
     runs-on: ubuntu-latest
@@ -50,10 +45,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: command -v curl || (apt-get update && apt-get install -y curl)
-      - run: ./tools/check_3ds_template.sh examples/3ds mlp3ds-xor
+      - run: ./tools/check_3ds_template.sh examples/3ds-xor mlp3ds-xor
       - run: ./tools/check_3ds_template.sh examples/3ds-embedded mlp3ds-xor-embedded -DMLP3DS_NO_TRAINING
       - run: make install-3ds
-      - run: ./tools/check_3ds_template.sh --lib mlp3ds examples/3ds mlp3ds-xor-lib
+      - run: ./tools/check_3ds_template.sh --lib mlp3ds examples/3ds-xor mlp3ds-xor-lib
       - run: ./tools/check_3ds_template.sh --lib mlp3ds-infer examples/3ds-embedded mlp3ds-xor-embedded-lib -DMLP3DS_NO_TRAINING
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

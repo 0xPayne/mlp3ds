@@ -54,7 +54,8 @@ float gesture_strangeness(const gesture_example *ex, int count,
 /* The fastest turn in e, in degrees a second. */
 float gesture_peak(const gesture_example *e);
 
-/* Whether every gesture has at least two examples to learn from. */
+/* Whether every gesture has GESTURE_MIN_EXAMPLES examples to learn from. */
+#define GESTURE_MIN_EXAMPLES 2
 int gesture_ready(const gesture_example *ex, int count);
 
 /* One Adam step on a batch drawn from ex, each example with up to a tenth

@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     digits_net net = digits_build(g, BATCH);
     int *order = malloc(train.count * sizeof *order);
     if (mlp_error(g) || !order) {
-        fprintf(stderr, "build failed: %s\n", mlp_error(g));
+        fprintf(stderr, "build failed: %s\n", mlp_error(g) ? mlp_error(g) : "out of memory");
         return 1;
     }
     for (int i = 0; i < train.count; i++)

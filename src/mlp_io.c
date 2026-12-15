@@ -10,7 +10,8 @@
 #include "mlp_internal.h"
 
 #define VERSION 1u
-#define HEADER  12
+#define HEADER  12  /* magic, version, param count */
+#define SHAPE   8   /* rows, cols before each param */
 
 /* memcpy, because embedded data need not be 4-byte aligned */
 static void put_u32(unsigned char **p, uint32_t x)
@@ -42,7 +43,7 @@ size_t mlp_save_size(const mlp_graph *g)
     size_t size = HEADER;
     for (int i = 0; i < g->n; i++)
         if (g->nodes[i].op == OP_PARAM)
-            size += 8 + (size_t)g->nodes[i].rows * g->nodes[i].cols * sizeof(float);
+            size += SHAPE + (size_t)g->nodes[i].rows * g->nodes[i].cols * sizeof(float);
     return size;
 }
 
@@ -97,8 +98,8 @@ int mlp_load_mem(mlp_graph *g, const void *data, size_t size)
         if (n->op != OP_PARAM)
             continue;
         size_t bytes = (size_t)n->rows * n->cols * sizeof(float);
-        memcpy(n->val, p + 8, bytes);
-        p += 8 + bytes;
+        memcpy(n->val, p + SHAPE, bytes);
+        p += SHAPE + bytes;
     }
     return 0;
 }

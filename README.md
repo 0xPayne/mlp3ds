@@ -90,7 +90,7 @@ CI builds the examples both ways.
 
 [`examples/3ds-gesture`](examples/3ds-gesture) learns gestures on the console. Hold A and move the console to teach it, then hold B to test it. It trains on a thread below the main loop's priority, so drawing never waits for training, and copies the weights into the graph it plays with using `mlp_copy_params`. A recording that is far from every example you taught gets "not one I know", because the network's probabilities alone always pick one of the gestures. The gesture code is plain C, and `make test` trains it on made-up gyroscope recordings.
 
-[`examples/3ds/main.c`](examples/3ds/main.c) is a complete 3DS program set up this way. It trains a 2-8-2 network on XOR for 500 Adam steps and prints the result. On an Old 3DS the training takes 71 ms. CI follows the steps above on a fresh copy of the template and builds the program with [`tools/check_3ds_template.sh`](tools/check_3ds_template.sh).
+[`examples/3ds-xor/main.c`](examples/3ds-xor/main.c) is a complete 3DS program set up this way. It trains a 2-8-2 network on XOR for 500 Adam steps and prints the result. On an Old 3DS the training takes 71 ms. CI follows the steps above on a fresh copy of the template and builds the program with [`tools/check_3ds_template.sh`](tools/check_3ds_template.sh).
 
 To build weights into the program instead of reading a file, put the weight file in the template's `data/` folder with a `.bin` extension, such as `data/net.bin`. The template turns it into `net_bin` and `net_bin_size`, declared in `net_bin.h`:
 
@@ -277,7 +277,7 @@ New optimizers go in `src/mlp_optim.c` and loop over the `OP_PARAM` nodes.
 
 ## The demo
 
-`demo3ds/` is a 3DS app that reads digits drawn on the touchscreen. If it reads one wrong, tap the right digit under the canvas. It takes 10 Adam steps on your drawing, mixed with MNIST digits so it doesn't forget the rest, and saves the new weights to `sdmc:/3ds/mlp3ds/`.
+`examples/3ds-digits/` is a 3DS app that reads digits drawn on the touchscreen. If it reads one wrong, tap the right digit under the canvas. It takes 10 Adam steps on your drawing, mixed with MNIST digits so it doesn't forget the rest, and saves the new weights to `sdmc:/3ds/mlp3ds/`.
 
 | Button | Action |
 |---|---|
@@ -290,7 +290,7 @@ New optimizers go in `src/mlp_optim.c` and loop over the `OP_PARAM` nodes.
 
 To install it, download `mlp3ds.3dsx` from the [releases](../../releases), put it in `sdmc:/3ds/`, and open it from the Homebrew Launcher. It is about 55 MB, because MNIST is bundled so the console can train.
 
-The PC and the console share the network definition and the drawing rasterizer in `tools/digits.c`. The shipped weights were trained on a PC with `tools/train_mnist.c`, and the 3DS loads them unchanged.
+The PC and the console share the network definition and the drawing rasterizer in `examples/3ds-digits/digits.c`. The shipped weights were trained on a PC with `examples/3ds-digits/train_mnist.c`, and the 3DS loads them unchanged.
 
 ## Building
 
@@ -305,12 +305,12 @@ make test                                      # unit tests and gradient checks,
 The 3DS app needs [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `3ds-dev` installed:
 
 ```sh
-make -C demo3ds
+make -C examples/3ds-digits
 ```
 
 ## Credits
 
-- MNIST by Yann LeCun, Corinna Cortes and Christopher Burges. It is distributed under the Creative Commons Attribution-Share Alike 3.0 license. MNIST is bundled in the release `.3dsx`, and the shipped weights in `demo3ds/romfs/digits.mlp3` were trained on it.
+- MNIST by Yann LeCun, Corinna Cortes and Christopher Burges. It is distributed under the Creative Commons Attribution-Share Alike 3.0 license. MNIST is bundled in the release `.3dsx`, and the shipped weights in `examples/3ds-digits/romfs/digits.mlp3` were trained on it.
 - [devkitPro](https://devkitpro.org), whose devkitARM, libctru, citro2d and citro3d build the demo app.
 - [3ds-recorder](https://github.com/BolgarMaxym97/3ds-recorder), which recorded the demo GIFs on a real Old 3DS.
 
