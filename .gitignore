@@ -63,3 +63,6 @@ demo3ds/*.elf
 demo3ds/*.smdh
 demo3ds/*.3dsx
 demo3ds/romfs/*-ubyte
+
+# Screen recordings; only the GIFs are committed
+media/*.mp4

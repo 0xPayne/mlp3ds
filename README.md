@@ -1,1 +1,198 @@
 # mlp3ds
+
+A small neural network library in C99 that trains on the Nintendo 3DS.
+
+It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 670 lines, so you can read it in an afternoon.
+
+You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library, and it isn't part of the library.
+
+<p align="center">
+  <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and reading them">
+  <img src="media/training.gif" width="400" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
+</p>
+<p align="center"><em>The demo on an Old 3DS. On the left it reads digits drawn on the touchscreen. On the right it trains a fresh network on 55,000 MNIST digits (sped up 50 times).</em></p>
+
+## Example
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include "mlp3ds.h"
+
+int main(void)
+{
+    mlp_graph *g = mlp_new(42);                      /* seed for weight init */
+    int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 features */
+    int y = mlp_input(g, 4, 2);                      /* one-hot labels */
+    int hidden = mlp_relu(g, mlp_dense(g, x, 8));
+    int logits = mlp_dense(g, hidden, 2);
+    int probs = mlp_softmax(g, logits);
+    int loss = mlp_softmax_xent(g, logits, y);
+    if (mlp_error(g)) {
+        printf("%s\n", mlp_error(g));
+        return 1;
+    }
+
+    const float in[]  = { 0, 0,  0, 1,  1, 0,  1, 1 };
+    const float out[] = { 1, 0,  0, 1,  0, 1,  1, 0 };   /* XOR, one-hot */
+    memcpy(mlp_data(g, x), in, sizeof in);
+    memcpy(mlp_data(g, y), out, sizeof out);
+
+    for (int step = 0; step < 500; step++) {
+        mlp_forward(g, loss);
+        mlp_backward(g, loss);
+        mlp_adam(g, 0.05f);
+    }
+
+    mlp_forward(g, probs);
+    for (int i = 0; i < 4; i++)
+        printf("%g xor %g = 1 with p %.3f\n",
+               in[2 * i], in[2 * i + 1], mlp_data(g, probs)[2 * i + 1]);
+    mlp_save(g, "xor.mlp3");
+    mlp_free(g);
+}
+```
+
+```
+0 xor 0 = 1 with p 0.003
+0 xor 1 = 1 with p 1.000
+1 xor 0 = 1 with p 1.000
+1 xor 1 = 1 with p 0.000
+```
+
+## Adding it to a 3DS project
+
+Copy two folders into a project made from the devkitPro 3DS template:
+
+- `include/mlp3ds.h` goes in the project's `include/`.
+- `src/` goes in as `source/mlp3ds/`.
+
+Then add the folder to `SOURCES` in the template Makefile:
+
+```make
+SOURCES := source source/mlp3ds
+```
+
+Link `-lm`, which the template already does. There is no configuration. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
+
+## How it works
+
+You build a graph once, then run it many times. Every builder returns an `int` node id. Nodes are created in evaluation order, so the forward pass runs through them in order and backward runs in reverse.
+
+- **Rows are samples.** Tensors are row-major floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples. `mlp_set_batch(g, n)` runs the graph on the first `n` rows, so one graph serves both training batches and single reads.
+- **Memory is allocated at build time.** Every value, gradient and optimizer state is allocated when its node is created. Forward, backward and the optimizers never allocate, which suits a console with a fixed memory budget.
+- **Errors stick.** After the first failure, such as mismatched shapes or no memory, builders return -1 and every later call does nothing. Check `mlp_error(g)` once after building.
+- **Zeros are skipped.** Matmul skips zero inputs. A drawn digit is mostly blank, so this cuts training work about 6 times on MNIST.
+- **Results are reproducible.** Initialization uses a xorshift generator seeded by `mlp_new`, not `rand()`. Two training runs with the same seed and data write byte-identical weight files.
+
+## API
+
+All of it is in [`include/mlp3ds.h`](include/mlp3ds.h).
+
+| Function | What it does |
+|---|---|
+| `mlp_new(seed)`, `mlp_free(g)` | Create and free a graph |
+| `mlp_error(g)` | The first error message, or `NULL` |
+| `mlp_input(g, rows, cols)` | A tensor you fill before each forward pass |
+| `mlp_param(g, rows, cols)` | A trained tensor, starting at zero |
+| `mlp_matmul(g, a, b)` | `a b` |
+| `mlp_add_bias(g, x, b)` | `x + b`, with `b` a 1 x cols row added to every row |
+| `mlp_relu(g, x)` | `max(x, 0)` |
+| `mlp_softmax(g, x)` | Softmax over each row |
+| `mlp_softmax_xent(g, logits, labels)` | Mean cross-entropy of `softmax(logits)` against one-hot labels. A 1x1 loss |
+| `mlp_dense(g, x, units)` | `x W + b`, with `W` initialized He-uniform |
+| `mlp_set_batch(g, rows)` | Use the first `rows` rows of every input |
+| `mlp_forward(g, node)` | Evaluate every node up to and including `node` |
+| `mlp_backward(g, loss)` | Fill the gradients of every node up to `loss` |
+| `mlp_sgd(g, lr, momentum)` | One SGD step with momentum |
+| `mlp_adam(g, lr)` | One Adam step (β1 0.9, β2 0.999) |
+| `mlp_save(g, path)`, `mlp_load(g, path)` | Write or read every param. A failed load leaves the graph unchanged |
+| `mlp_data(g, node)`, `mlp_grad(g, node)` | Pointers to a node's values and gradients |
+| `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's live rows and columns |
+
+Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, all little-endian. Loading checks every shape against the graph before it changes any weight.
+
+## On an Old 3DS
+
+Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 network:
+
+| | |
+|---|---|
+| Read one digit | 1.95 ms |
+| Forward and backward, batch of 32 | 131 ms |
+| Training with Adam | 152 digits/s |
+| Test accuracy after one epoch on the console | 95.9% |
+
+The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.8% after 5 epochs.
+
+## Adding an op
+
+Each op is a row in one table, so adding one touches four places. ReLU is the simplest one to copy.
+
+1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
+2. In `src/ops.c`, write the builder. It checks the inputs' shapes and calls `mlp__push`:
+
+   ```c
+   int mlp_relu(mlp_graph *g, int x)
+   {
+       if (!check_inputs(g, x, -1))
+           return -1;
+       return mlp__push(g, OP_RELU, x, -1, NODE(x)->cap, NODE(x)->cols);
+   }
+   ```
+
+3. Write the forward and backward kernels. Forward fills `n->val` for `n->rows` rows. Backward adds into the grads of its inputs with `+=`, because a node can feed more than one consumer. An input's grad is `NULL` when it is a graph input.
+
+   ```c
+   static void relu_backward(mlp_graph *g, mlp_node *y)
+   {
+       float *dx = NODE(y->a)->grad;
+       if (!dx)
+           return;
+       for (int i = 0; i < y->rows * y->cols; i++)
+           if (y->val[i] > 0.0f)
+               dx[i] += y->grad[i];
+   }
+   ```
+
+4. Add a row to `mlp__ops` at the bottom of `src/ops.c`. `rowwise` is 1 when the output has one row per input row, so it follows `mlp_set_batch`.
+5. Declare the builder in `include/mlp3ds.h`, and add a gradient check to `tests/test.c` like `test_grad_relu`. The check compares your backward against finite differences.
+
+New optimizers go in `src/optim.c` and loop over the `OP_PARAM` nodes.
+
+## The demo
+
+`demo3ds/` is a 3DS app that reads digits drawn on the touchscreen. If it reads one wrong, tap the right digit under the canvas. It takes 10 Adam steps on your drawing, mixed with MNIST digits so it doesn't forget the rest, and saves the new weights to `sdmc:/3ds/mlp3ds/`.
+
+| Button | Action |
+|---|---|
+| Touchscreen | Draw. Tap a digit key to teach it |
+| B | Clear the canvas |
+| X | Train a new network from scratch, or stop |
+| Y | Go back to the shipped weights |
+| SELECT | Benchmark this console |
+| START | Quit |
+
+To install it, download `mlp3ds.3dsx` from the [releases](../../releases), put it in `sdmc:/3ds/`, and open it from the Homebrew Launcher. It is about 55 MB, because MNIST is bundled so the console can train.
+
+The PC and the console share the network definition and the drawing rasterizer in `tools/digits.c`. Weights trained on a PC load on the 3DS, and the other way round.
+
+## Building
+
+The library and tests need a C99 compiler and `make`:
+
+```sh
+./tools/fetch_mnist.sh                         # MNIST into data/, for the digit tests
+make test                                      # unit tests and gradient checks, with ASan and UBSan
+./build/train_mnist data out.mlp3 5 1          # train the demo network on a PC: epochs, seed
+```
+
+The 3DS app needs [devkitPro](https://devkitpro.org/wiki/Getting_Started) with `3ds-dev` installed:
+
+```sh
+make -C demo3ds
+```
+
+## License
+
+MIT
