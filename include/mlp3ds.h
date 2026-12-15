@@ -14,9 +14,9 @@
 #include <stdint.h>
 
 #define MLP3DS_VERSION_MAJOR 0
-#define MLP3DS_VERSION_MINOR 2
-#define MLP3DS_VERSION_PATCH 1
-#define MLP3DS_VERSION       "0.2.1"
+#define MLP3DS_VERSION_MINOR 3
+#define MLP3DS_VERSION_PATCH 0
+#define MLP3DS_VERSION       "0.3.0"
 
 typedef struct mlp_graph mlp_graph;
 
@@ -32,7 +32,12 @@ int mlp_param(mlp_graph *g, int rows, int cols);
 /* Ops. Each returns a new node whose rows follow the rows of its input. */
 int mlp_matmul(mlp_graph *g, int a, int b);
 int mlp_add_bias(mlp_graph *g, int x, int bias);
+/* Activations, applied to each number: max(x, 0), x or 0.01x, 1 / (1 + e^-x)
+ * and tanh(x). */
 int mlp_relu(mlp_graph *g, int x);
+int mlp_leaky_relu(mlp_graph *g, int x);
+int mlp_sigmoid(mlp_graph *g, int x);
+int mlp_tanh(mlp_graph *g, int x);
 int mlp_softmax(mlp_graph *g, int x);
 /* Mean cross-entropy of softmax(logits) against labels. A 1x1 node. */
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels);

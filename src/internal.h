@@ -9,6 +9,9 @@ typedef enum {
     OP_MATMUL,
     OP_ADD_BIAS,
     OP_RELU,
+    OP_LEAKY_RELU,
+    OP_SIGMOID,
+    OP_TANH,
     OP_SOFTMAX,
     OP_SOFTMAX_XENT,
     OP_COUNT

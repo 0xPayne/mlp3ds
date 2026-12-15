@@ -4,7 +4,7 @@
 
 A small neural network library in C99 that trains on the Nintendo 3DS.
 
-It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 700 lines in six files.
+It has dense layers, ReLU, leaky ReLU, sigmoid, tanh, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 750 lines in six files.
 
 You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library, and it isn't part of the library.
 
@@ -102,6 +102,9 @@ All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds t
 | `mlp_matmul(g, a, b)` | `a b` |
 | `mlp_add_bias(g, x, b)` | `x + b`, with `b` a 1 x cols row added to every row |
 | `mlp_relu(g, x)` | `max(x, 0)` |
+| `mlp_leaky_relu(g, x)` | `x` when positive, `0.01 x` otherwise |
+| `mlp_sigmoid(g, x)` | `1 / (1 + e^-x)` |
+| `mlp_tanh(g, x)` | `tanh(x)` |
 | `mlp_softmax(g, x)` | Softmax over each row |
 | `mlp_softmax_xent(g, logits, labels)` | Mean cross-entropy of `softmax(logits)` against one-hot labels. A 1x1 loss |
 | `mlp_dense(g, x, units)` | `x W + b`, with `W` initialized He-uniform |
@@ -133,36 +136,70 @@ The New 3DS has not been tested yet. Its faster CPU and larger memory should hel
 
 ## Adding an op
 
-Each op is a row in one table. Adding one takes five steps in four files. ReLU is the simplest op to copy.
+Each op is a row in the `mlp__ops` table at the bottom of `src/ops.c`.
+
+### An activation
+
+An activation applies one function to each number. Adding one takes four steps:
+
+1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
+2. In `src/ops.c`, write the function and its derivative, with the derivative written in terms of the output `y`. Add both to the `activations` table. Sigmoid looks like this:
+
+   ```c
+   static float sigmoid(float x)       { return 1.0f / (1.0f + expf(-x)); }
+   static float sigmoid_df(float y)    { return y * (1.0f - y); }
+   ```
+
+3. Add a builder next to the others, and a row in `mlp__ops` that points at the shared kernels:
+
+   ```c
+   int mlp_sigmoid(mlp_graph *g, int x)    { return activation(g, OP_SIGMOID, x); }
+   ```
+
+   ```c
+       [OP_SIGMOID]      = { 1, activation_forward, activation_backward },
+   ```
+
+4. Declare the builder in `include/mlp3ds.h` and add it to the `activations` list in `tests/test.c`. The tests then check its gradient and check that it can learn XOR. Add its expected values to `test_activation_values`.
+
+### Any other op
+
+Any other op takes five steps in four files. `add_bias` is a short one to copy.
 
 1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
 2. In `src/ops.c`, write the builder. It checks the inputs' shapes and calls `mlp__push`:
 
    ```c
-   int mlp_relu(mlp_graph *g, int x)
+   int mlp_add_bias(mlp_graph *g, int x, int bias)
    {
-       if (!check_inputs(g, x, -1))
+       if (!check_inputs(g, x, bias))
            return -1;
-       return mlp__push(g, OP_RELU, x, -1, NODE(x)->cap, NODE(x)->cols);
+       if (NODE(bias)->cap != 1 || NODE(bias)->cols != NODE(x)->cols)
+           return mlp__fail(g, "add_bias: bias must be 1 x cols(x)");
+       return mlp__push(g, OP_ADD_BIAS, x, bias, NODE(x)->cap, NODE(x)->cols);
    }
    ```
 
 3. Write the forward and backward kernels. Forward fills `n->val` for `n->rows` rows. Backward adds into the grads of its inputs with `+=`, because a node can feed more than one consumer. A graph input has no grad (`NULL`), so check before writing to it.
 
    ```c
-   static void relu_backward(mlp_graph *g, mlp_node *y)
+   static void add_bias_backward(mlp_graph *g, mlp_node *y)
    {
-       float *dx = NODE(y->a)->grad;
-       if (!dx)
-           return;
-       for (int i = 0; i < y->rows * y->cols; i++)
-           if (y->val[i] > 0.0f)
-               dx[i] += y->grad[i];
+       mlp_node *x = NODE(y->a), *b = NODE(y->b);
+       for (int i = 0; i < y->rows; i++) {
+           const float *dy = y->grad + i * y->cols;
+           for (int j = 0; j < y->cols; j++) {
+               if (x->grad)
+                   x->grad[i * y->cols + j] += dy[j];
+               if (b->grad)
+                   b->grad[j] += dy[j];
+           }
+       }
    }
    ```
 
-4. Add a row to `mlp__ops` at the bottom of `src/ops.c`. Set `rowwise` to 1 when the output has one row per input row. The output's row count then follows `mlp_set_batch`.
-5. Declare the builder in `include/mlp3ds.h`, and add a gradient check to `tests/test.c` like `test_grad_relu`. The check compares your backward against finite differences.
+4. Add a row to `mlp__ops`. Set `rowwise` to 1 when the output has one row per input row. The output's row count then follows `mlp_set_batch`.
+5. Declare the builder in `include/mlp3ds.h`, and add a gradient check to `tests/test.c` like `test_grad_add_bias`. The check compares your backward against finite differences.
 
 New optimizers go in `src/optim.c` and loop over the `OP_PARAM` nodes.
 

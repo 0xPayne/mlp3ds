@@ -54,11 +54,13 @@ static int labels_for(mlp_graph *g, int rows, int cols)
 
 /*
  * Worst relative error between each param's analytic grad and a central
- * difference of the loss.
+ * difference of the loss. The step is large enough that float rounding in
+ * the loss stays small, so inputs to ReLU-like ops must sit further than
+ * the step from zero: randomize() keeps them at least 0.1 away.
  */
 static float grad_error(mlp_graph *g, int loss, const int *params, int n)
 {
-    const float eps = 1e-3f;
+    const float eps = 1e-2f;
     float worst = 0.0f;
 
     mlp_forward(g, loss);
@@ -151,14 +153,44 @@ static void test_grad_add_bias(void)
     mlp_free(g);
 }
 
-static void test_grad_relu(void)
+typedef int (*activation_fn)(mlp_graph *g, int x);
+
+static const activation_fn activations[] = {
+    mlp_relu, mlp_leaky_relu, mlp_sigmoid, mlp_tanh,
+};
+#define ACTIVATIONS (int)(sizeof activations / sizeof *activations)
+
+static void test_activation_values(void)
 {
-    mlp_graph *g = mlp_new(1);
-    int x = mlp_param(g, 3, 4);
-    int loss = mlp_softmax_xent(g, mlp_relu(g, x), labels_for(g, 3, 4));
-    randomize(g, x);
-    CHECK(grad_error(g, loss, &x, 1) < 1e-2f);
-    mlp_free(g);
+    const float in[] = { -2.0f, 0.0f, 0.5f };
+    const float want[ACTIVATIONS][3] = {
+        { 0.0f, 0.0f, 0.5f },
+        { -0.02f, 0.0f, 0.5f },
+        { 0.1192029f, 0.5f, 0.6224593f },
+        { -0.9640276f, 0.0f, 0.4621172f },
+    };
+    for (int a = 0; a < ACTIVATIONS; a++) {
+        mlp_graph *g = mlp_new(1);
+        int x = mlp_input(g, 1, 3);
+        int y = activations[a](g, x);
+        memcpy(mlp_data(g, x), in, sizeof in);
+        mlp_forward(g, y);
+        for (int i = 0; i < 3; i++)
+            CHECK(fabsf(mlp_data(g, y)[i] - want[a][i]) < 1e-5f);
+        mlp_free(g);
+    }
+}
+
+static void test_grad_activations(void)
+{
+    for (int a = 0; a < ACTIVATIONS; a++) {
+        mlp_graph *g = mlp_new(1);
+        int x = mlp_param(g, 3, 4);
+        int loss = mlp_softmax_xent(g, activations[a](g, x), labels_for(g, 3, 4));
+        randomize(g, x);
+        CHECK(grad_error(g, loss, &x, 1) < 1e-2f);
+        mlp_free(g);
+    }
 }
 
 static void test_grad_softmax(void)
@@ -177,7 +209,7 @@ static void test_grad_mlp(void)
     int x = mlp_input(g, 5, 6);
     int w1 = mlp_param(g, 6, 8), b1 = mlp_param(g, 1, 8);
     int w2 = mlp_param(g, 8, 3), b2 = mlp_param(g, 1, 3);
-    int h = mlp_relu(g, mlp_add_bias(g, mlp_matmul(g, x, w1), b1));
+    int h = mlp_tanh(g, mlp_add_bias(g, mlp_matmul(g, x, w1), b1));
     int logits = mlp_add_bias(g, mlp_matmul(g, h, w2), b2);
     int loss = mlp_softmax_xent(g, logits, labels_for(g, 5, 3));
     int params[] = { w1, b1, w2, b2 };
@@ -268,23 +300,27 @@ static void test_save_load(void)
     mlp_free(other);
 }
 
+/* Every activation can carry a hidden layer that learns XOR. */
 static void test_adam_learns_xor(void)
 {
-    mlp_graph *g = mlp_new(3);
-    int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 2);
-    int loss = mlp_softmax_xent(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2), y);
-    const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
-    const int out[] = { 0, 1, 1, 0 };
-    memcpy(mlp_data(g, x), in, sizeof in);
-    one_hot(g, y, out);
-    for (int step = 0; step < 500; step++) {
+    for (int a = 0; a < ACTIVATIONS; a++) {
+        mlp_graph *g = mlp_new(3);
+        int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 2);
+        int hidden = activations[a](g, mlp_dense(g, x, 8));
+        int loss = mlp_softmax_xent(g, mlp_dense(g, hidden, 2), y);
+        const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
+        const int out[] = { 0, 1, 1, 0 };
+        memcpy(mlp_data(g, x), in, sizeof in);
+        one_hot(g, y, out);
+        for (int step = 0; step < 500; step++) {
+            mlp_forward(g, loss);
+            mlp_backward(g, loss);
+            mlp_adam(g, 0.05f);
+        }
         mlp_forward(g, loss);
-        mlp_backward(g, loss);
-        mlp_adam(g, 0.05f);
+        CHECK(mlp_data(g, loss)[0] < 0.01f);
+        mlp_free(g);
     }
-    mlp_forward(g, loss);
-    CHECK(mlp_data(g, loss)[0] < 0.01f);
-    mlp_free(g);
 }
 
 static void test_version(void)
@@ -302,7 +338,8 @@ int main(void)
     test_errors_stick();
     test_grad_matmul();
     test_grad_add_bias();
-    test_grad_relu();
+    test_activation_values();
+    test_grad_activations();
     test_grad_softmax();
     test_grad_mlp();
     test_set_batch();

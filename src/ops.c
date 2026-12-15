@@ -135,30 +135,59 @@ static void add_bias_backward(mlp_graph *g, mlp_node *y)
     }
 }
 
-/* relu: y = max(x, 0) */
+/*
+ * Activations apply f to each number on its own. Each derivative is written
+ * in terms of the output y = f(x), so backward never needs the input.
+ */
 
-int mlp_relu(mlp_graph *g, int x)
+#define LEAKY_SLOPE 0.01f
+
+static float relu(float x)          { return x > 0.0f ? x : 0.0f; }
+static float relu_df(float y)       { return y > 0.0f ? 1.0f : 0.0f; }
+static float leaky_relu(float x)    { return x > 0.0f ? x : LEAKY_SLOPE * x; }
+static float leaky_relu_df(float y) { return y > 0.0f ? 1.0f : LEAKY_SLOPE; }
+static float sigmoid(float x)       { return 1.0f / (1.0f + expf(-x)); }
+static float sigmoid_df(float y)    { return y * (1.0f - y); }
+static float tanh_df(float y)       { return 1.0f - y * y; }
+
+static const struct {
+    float (*f)(float x);
+    float (*df)(float y);
+} activations[OP_COUNT] = {
+    [OP_RELU]       = { relu, relu_df },
+    [OP_LEAKY_RELU] = { leaky_relu, leaky_relu_df },
+    [OP_SIGMOID]    = { sigmoid, sigmoid_df },
+    [OP_TANH]       = { tanhf, tanh_df },
+};
+
+static int activation(mlp_graph *g, mlp_op op, int x)
 {
     if (!check_inputs(g, x, -1))
         return -1;
-    return mlp__push(g, OP_RELU, x, -1, NODE(x)->cap, NODE(x)->cols);
+    return mlp__push(g, op, x, -1, NODE(x)->cap, NODE(x)->cols);
 }
 
-static void relu_forward(mlp_graph *g, mlp_node *y)
+int mlp_relu(mlp_graph *g, int x)       { return activation(g, OP_RELU, x); }
+int mlp_leaky_relu(mlp_graph *g, int x) { return activation(g, OP_LEAKY_RELU, x); }
+int mlp_sigmoid(mlp_graph *g, int x)    { return activation(g, OP_SIGMOID, x); }
+int mlp_tanh(mlp_graph *g, int x)       { return activation(g, OP_TANH, x); }
+
+static void activation_forward(mlp_graph *g, mlp_node *y)
 {
+    float (*f)(float) = activations[y->op].f;
     const float *x = NODE(y->a)->val;
     for (int i = 0; i < y->rows * y->cols; i++)
-        y->val[i] = x[i] > 0.0f ? x[i] : 0.0f;
+        y->val[i] = f(x[i]);
 }
 
-static void relu_backward(mlp_graph *g, mlp_node *y)
+static void activation_backward(mlp_graph *g, mlp_node *y)
 {
+    float (*df)(float) = activations[y->op].df;
     float *dx = NODE(y->a)->grad;
     if (!dx)
         return;
     for (int i = 0; i < y->rows * y->cols; i++)
-        if (y->val[i] > 0.0f)
-            dx[i] += y->grad[i];
+        dx[i] += y->grad[i] * df(y->val[i]);
 }
 
 /* softmax over each row */
@@ -290,7 +319,10 @@ const mlp_op_def mlp__ops[OP_COUNT] = {
     [OP_PARAM]        = { 0, NULL, NULL },
     [OP_MATMUL]       = { 1, matmul_forward, matmul_backward },
     [OP_ADD_BIAS]     = { 1, add_bias_forward, add_bias_backward },
-    [OP_RELU]         = { 1, relu_forward, relu_backward },
+    [OP_RELU]         = { 1, activation_forward, activation_backward },
+    [OP_LEAKY_RELU]   = { 1, activation_forward, activation_backward },
+    [OP_SIGMOID]      = { 1, activation_forward, activation_backward },
+    [OP_TANH]         = { 1, activation_forward, activation_backward },
     [OP_SOFTMAX]      = { 1, softmax_forward, softmax_backward },
     [OP_SOFTMAX_XENT] = { 0, softmax_xent_forward, softmax_xent_backward },
 };
