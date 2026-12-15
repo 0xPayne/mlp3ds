@@ -66,3 +66,6 @@ demo3ds/romfs/*-ubyte
 
 # Screen recordings; only the GIFs are committed
 media/*.mp4
+
+# Python
+__pycache__/
