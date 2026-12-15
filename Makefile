@@ -7,7 +7,7 @@ SAN     := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 LIB     := $(wildcard src/*.c)
 HDR     := include/mlp3ds.h src/mlp_internal.h
 
-.PHONY: all test test-export size-3ds clean
+.PHONY: all test test-export lib-3ds install-3ds dist-3ds size-3ds clean
 
 DIGITS  := tools/digits.c tools/digits.h
 
@@ -67,16 +67,34 @@ PYTHON  ?= python3
 test-export: build/test_export
 	$(PYTHON) tests/test_export.py
 
-# The library's code size on the 3DS, with and without training. Needs devkitARM.
-ARM     := $(DEVKITARM)/bin/arm-none-eabi
-ARMFLAGS := -std=c99 -O2 -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -I../../include
+# The library for 3DS programs, laid out like a devkitPro portlib: lib-3ds
+# builds it in build/3ds, install-3ds copies it into $(DEVKITPRO)/portlibs/3ds,
+# dist-3ds packs it for a release and size-3ds prints its code size.
+# Flags follow the devkitPro 3DS template. Needs devkitARM.
+ARM      := $(DEVKITARM)/bin/arm-none-eabi
+ARMFLAGS := -std=c99 -Wall -Wextra -g -O2 -mword-relocations -ffunction-sections \
+	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -I../../../include
+PORTLIB  := build/3ds
 
-size-3ds:
-	@mkdir -p build/arm-train build/arm-infer
-	cd build/arm-train && $(ARM)-gcc $(ARMFLAGS) -c $(addprefix ../../,$(LIB))
-	cd build/arm-infer && $(ARM)-gcc $(ARMFLAGS) -DMLP3DS_NO_TRAINING -c $(addprefix ../../,$(LIB))
-	$(ARM)-size -t build/arm-train/*.o
-	$(ARM)-size -t build/arm-infer/*.o
+lib-3ds:
+	@mkdir -p build/arm/train build/arm/infer $(PORTLIB)/lib $(PORTLIB)/include
+	cd build/arm/train && $(ARM)-gcc $(ARMFLAGS) -c $(addprefix ../../../,$(LIB))
+	cd build/arm/infer && $(ARM)-gcc $(ARMFLAGS) -DMLP3DS_NO_TRAINING -c $(addprefix ../../../,$(LIB))
+	rm -f $(PORTLIB)/lib/*.a
+	$(ARM)-ar rcs $(PORTLIB)/lib/libmlp3ds.a build/arm/train/*.o
+	$(ARM)-ar rcs $(PORTLIB)/lib/libmlp3ds-infer.a build/arm/infer/*.o
+	cp include/mlp3ds.h $(PORTLIB)/include/
+
+install-3ds: lib-3ds
+	mkdir -p $(DESTDIR)$(DEVKITPRO)/portlibs/3ds
+	cp -R $(PORTLIB)/include $(PORTLIB)/lib $(DESTDIR)$(DEVKITPRO)/portlibs/3ds/
+
+dist-3ds: lib-3ds
+	tar -czf build/mlp3ds-3ds.tar.gz -C $(PORTLIB) include lib
+
+size-3ds: lib-3ds
+	$(ARM)-size -t $(PORTLIB)/lib/libmlp3ds.a | tail -1
+	$(ARM)-size -t $(PORTLIB)/lib/libmlp3ds-infer.a | tail -1
 
 clean:
 	rm -rf build

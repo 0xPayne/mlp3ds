@@ -79,6 +79,15 @@ SOURCES := source source/mlp3ds
 
 The template already links `-lm`, and there is nothing to configure. Every library file starts with `mlp_`, so none clashes with your own file names.
 
+You can also install it as a library, like devkitPro's portlibs. Each [release](../../releases) has `mlp3ds-3ds.tar.gz`. Unpack it into `$DEVKITPRO/portlibs/3ds`, or run `make install-3ds` in a clone. Then change two lines of the template Makefile:
+
+```make
+LIBS	:= -lmlp3ds -lctru -lm
+LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
+```
+
+CI builds the examples both ways.
+
 [`examples/3ds/main.c`](examples/3ds/main.c) is a complete 3DS program set up this way. It trains a 2-8-2 network on XOR for 500 Adam steps and prints the result. On an Old 3DS the training takes 71 ms. CI follows the steps above on a fresh copy of the template and builds the program with [`tools/check_3ds_template.sh`](tools/check_3ds_template.sh).
 
 To build weights into the program instead of reading a file, put the weight file in the template's `data/` folder with a `.bin` extension, such as `data/net.bin`. The template turns it into `net_bin` and `net_bin_size`, declared in `net_bin.h`:
@@ -96,6 +105,8 @@ If the program only runs a network and never trains it, add a line under the tem
 ```make
 CFLAGS	+=	-DMLP3DS_NO_TRAINING
 ```
+
+With the installed library, link `-lmlp3ds-infer` instead of `-lmlp3ds` and keep the `CFLAGS` line.
 
 Graphs then keep no gradients and no optimizer state. The demo's 784-128-10 network reading one drawing takes 413 KB instead of 1.64 MB, as `mlp_bytes` reports. The library's code shrinks from 8.6 KB to 6.0 KB. `mlp_backward`, `mlp_sgd`, `mlp_adam` and `mlp_grad` are left out, so calling one fails to build. CI builds `examples/3ds-embedded` this way.
 
