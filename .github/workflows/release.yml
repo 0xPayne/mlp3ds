@@ -13,6 +13,8 @@ jobs:
     container: devkitpro/devkitarm
     steps:
       - uses: actions/checkout@v4
+      - name: Tag matches MLP3DS_VERSION
+        run: grep -q "#define MLP3DS_VERSION *\"${GITHUB_REF_NAME#v}\"" include/mlp3ds.h
       - run: command -v curl || (apt-get update && apt-get install -y curl)
       - run: ./tools/fetch_mnist.sh
       - run: make -C demo3ds

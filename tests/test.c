@@ -280,8 +280,17 @@ static void test_adam_learns_xor(void)
     mlp_free(g);
 }
 
+static void test_version(void)
+{
+    char v[32];
+    snprintf(v, sizeof v, "%d.%d.%d", MLP3DS_VERSION_MAJOR,
+             MLP3DS_VERSION_MINOR, MLP3DS_VERSION_PATCH);
+    CHECK(strcmp(v, MLP3DS_VERSION) == 0);
+}
+
 int main(void)
 {
+    test_version();
     test_leaves();
     test_errors_stick();
     test_grad_matmul();

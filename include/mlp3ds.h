@@ -12,6 +12,11 @@
 
 #include <stdint.h>
 
+#define MLP3DS_VERSION_MAJOR 0
+#define MLP3DS_VERSION_MINOR 2
+#define MLP3DS_VERSION_PATCH 0
+#define MLP3DS_VERSION       "0.2.0"
+
 typedef struct mlp_graph mlp_graph;
 
 mlp_graph  *mlp_new(uint32_t seed);
