@@ -134,7 +134,7 @@ Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 netw
 | Read one digit | 1.23 ms |
 | Training step on a batch of 32 | 112 ms (forward 27, backward 32, Adam 53) |
 | Training in the app | about 270 digits/s |
-| Test accuracy, trained on the console | 94.6% after 1 epoch, 97.4% after 4 |
+| Test accuracy, trained on the console | 94.6% after 1 epoch, 97.4% after 3 |
 
 The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.7% after 5 epochs.
 
