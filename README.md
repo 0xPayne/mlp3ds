@@ -197,7 +197,7 @@ make -C demo3ds
 
 ## Credits
 
-- [MNIST](https://yann.lecun.com/exdb/mnist/) by Yann LeCun, Corinna Cortes and Christopher Burges. It is distributed under the Creative Commons Attribution-Share Alike 3.0 license. MNIST is bundled in the release `.3dsx`, and the shipped weights in `demo3ds/romfs/digits.mlp3` were trained on it.
+- MNIST by Yann LeCun, Corinna Cortes and Christopher Burges. It is distributed under the Creative Commons Attribution-Share Alike 3.0 license. MNIST is bundled in the release `.3dsx`, and the shipped weights in `demo3ds/romfs/digits.mlp3` were trained on it.
 - [devkitPro](https://devkitpro.org), whose devkitARM, libctru, citro2d and citro3d build the demo app.
 - [3ds-recorder](https://github.com/BolgarMaxym97/3ds-recorder), which recorded the demo GIFs on a real Old 3DS.
 
