@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml/badge.svg)](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml)
 
-A small neural network library in C99 that trains on the Nintendo 3DS.
+A small neural network library in C99 that runs and trains on the Nintendo 3DS.
 
 It has dense layers, ReLU, leaky ReLU, sigmoid, tanh, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 750 lines in six files.
 
-You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library. It is not part of the library.
+You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. Train a network on the console, or train it on a PC in PyTorch or Keras and [load the weights on the 3DS](#training-on-a-pc). The digit recognizer below is a demo app built on the library. It is not part of the library.
 
 <p align="center">
   <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and reading them">
