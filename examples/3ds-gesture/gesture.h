@@ -45,15 +45,17 @@ int gesture_net_build(gesture_net *net, int batch, uint32_t seed);
  * small and a large turn of the same shape look alike. */
 void gesture_features(const gesture_example *e, float *out);
 
-/* How far e is from the taught examples of gesture `label`: the distance
- * from its features to the nearest one, divided by the usual distance
- * between that gesture's own examples. Near 1 for another repeat of the
- * gesture, much more for a motion that was never taught. The network's p
- * cannot say this: its probabilities always share 1 between the gestures. */
-float gesture_strangeness(const gesture_example *ex, int count,
+/* How far e is from the taught examples of gesture `label`: the RMS
+ * difference between its features and those of the nearest one. Features
+ * have an RMS of 1, so this is near 0 for another repeat of the gesture,
+ * about 1.4 for a motion unlike any example and 2 for one done backwards.
+ * The network's p cannot say this: its probabilities always share 1 between
+ * the gestures. */
+float gesture_distance(const gesture_example *ex, int count,
                           const gesture_example *e, int label);
-/* Above this, e is not the gesture the network picked. */
-#define GESTURE_MAX_STRANGENESS 2.0f
+/* Above this, e differs from every example of the gesture the network
+ * picked by as much as e itself measures, so it is not that gesture. */
+#define GESTURE_MAX_DISTANCE 1.0f
 
 /* The fastest turn in e, in degrees a second. */
 float gesture_peak(const gesture_example *e);

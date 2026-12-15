@@ -115,17 +115,17 @@ int main(void)
         record(&test, i % GESTURE_CLASSES);
         int guess = gesture_classify(&infer, &test, &p);
         right += guess == test.label
-            && gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
-               <= GESTURE_MAX_STRANGENESS;
+            && gesture_distance(teach, GESTURE_CLASSES * TEACH, &test, guess)
+               <= GESTURE_MAX_DISTANCE;
         turned += gesture_peak(&test) >= GESTURE_MIN_TURN;
 
         record(&test, GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES));
         guess = gesture_classify(&infer, &test, &p);
         novel_p += p;
-        int strange = gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
-                      > GESTURE_MAX_STRANGENESS;
-        rejected += strange;
-        passed[GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES)] += !strange;
+        int unknown = gesture_distance(teach, GESTURE_CLASSES * TEACH, &test, guess)
+                      > GESTURE_MAX_DISTANCE;
+        rejected += unknown;
+        passed[GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES)] += !unknown;
 
         record(&test, MOVED);
         moved += gesture_peak(&test) < GESTURE_MIN_TURN;
