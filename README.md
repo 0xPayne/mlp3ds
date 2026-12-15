@@ -16,6 +16,8 @@ You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs
 
 ## Example
 
+This is [`examples/xor.c`](examples/xor.c). `make test` builds it, runs it and checks that it learns XOR.
+
 ```c
 #include <stdio.h>
 #include <string.h>
