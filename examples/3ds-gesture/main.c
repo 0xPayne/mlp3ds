@@ -7,10 +7,12 @@
  * loop's graph with mlp_copy_params.
  */
 #include <3ds.h>
+#include <citro2d.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "gesture.h"
+#include "ui.h"
 
 #define EXAMPLES_MAX 60
 #define ROUND_STEPS  300   /* Adam steps after each new example */
@@ -90,140 +92,126 @@ static void read_gyro(gesture_example *rec)
     rec->frames++;
 }
 
-/* Runs until START. Returns NULL, or what went wrong. */
-static const char *run(void)
+static Thread worker;
+
+/* Builds the networks and starts the training thread. NULL, or what failed. */
+static const char *start(void)
 {
     if (gesture_net_build(&train, BATCH, 1) || gesture_net_build(&infer, 1, 1))
-        return "could not build the networks";
+        return "Could not build the networks.";
     LightLock_Init(&shared.lock);
     LightEvent_Init(&shared.wake, RESET_ONESHOT);
 
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    Thread worker = threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false);
+    worker = threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false);
     if (!worker)
-        return "could not start the training thread";
+        return "Could not start the training thread.";
 
     float coefficient;
     if (R_SUCCEEDED(HIDUSER_GetGyroscopeRawToDpsCoefficient(&coefficient)) && coefficient > 0.0f)
         raw_per_dps = coefficient;
+    return NULL;
+}
 
+/* What a finished recording means, with the result for the screen in ui. */
+static void finish(gesture_example *rec, u32 button, ui_state *ui)
+{
+    ui->peak = gesture_peak(rec);
+    if (rec->frames < GESTURE_FRAMES_MIN) {
+        ui->show = SHOW_SHORT;
+    } else if (ui->peak < GESTURE_MIN_TURN) {
+        ui->show = SHOW_STILL;
+    } else if (button == KEY_A) {
+        ui->show = SHOW_TAUGHT;
+        ui->gesture = rec->label = ui->teaching;
+        LightLock_Lock(&shared.lock);
+        if (shared.count < EXAMPLES_MAX) {
+            shared.examples[shared.count++] = *rec;
+            shared.generation++;
+        }
+        LightLock_Unlock(&shared.lock);
+        LightEvent_Signal(&shared.wake);
+    } else {
+        LightLock_Lock(&shared.lock);
+        ui->show = SHOW_LEARNING;
+        if (shared.trained) {
+            ui->gesture = gesture_classify(&infer, rec, &ui->p);
+            ui->distance = gesture_strangeness(shared.examples, shared.count, rec, ui->gesture);
+            ui->show = ui->distance > GESTURE_MAX_STRANGENESS ? SHOW_UNKNOWN : SHOW_GESTURE;
+        }
+        LightLock_Unlock(&shared.lock);
+    }
+}
+
+static void loop(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
+{
     static gesture_example rec;
-    char result[64] = "";
-    int teaching = 0, recording = 0, frame = 0;
-    float slowest = 0.0f, slowest_shown = 0.0f;
-    u64 last = svcGetSystemTick();
+    ui_state ui = { .show = SHOW_HINT, .steps = ROUND_STEPS };
+    u32 recording = 0;
+    int frame = 0;
+    float slowest = 0.0f;
+    u64 begin = svcGetSystemTick(), last = begin;
 
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld(), up = hidKeysUp();
         if (down & KEY_START)
             break;
-        if (!recording && (down & KEY_RIGHT))
-            teaching = (teaching + 1) % GESTURE_CLASSES;
-        if (!recording && (down & KEY_LEFT))
-            teaching = (teaching + GESTURE_CLASSES - 1) % GESTURE_CLASSES;
-
+        if (!recording && (down & (KEY_LEFT | KEY_RIGHT))) {
+            int step = down & KEY_RIGHT ? 1 : GESTURE_CLASSES - 1;
+            ui.teaching = (ui.teaching + step) % GESTURE_CLASSES;
+            ui.show = SHOW_HINT;
+        }
         if (!recording && (down & (KEY_A | KEY_B))) {
             recording = down & KEY_A ? KEY_A : KEY_B;
+            ui.show = recording == KEY_A ? SHOW_TEACHING : SHOW_TESTING;
+            ui.trace = &rec;
             rec.frames = 0;
         }
         if (recording && (held & recording))
             read_gyro(&rec);
         if (recording && (up & recording)) {
-            float peak = gesture_peak(&rec), p;
-            if (rec.frames < GESTURE_FRAMES_MIN) {
-                snprintf(result, sizeof result, "Too short: hold the button longer.");
-            } else if (peak < GESTURE_MIN_TURN) {
-                snprintf(result, sizeof result, "Too little turning (%.0f deg/s).", peak);
-            } else if (recording == KEY_A) {
-                snprintf(result, sizeof result, "Taught gesture %d (%.0f deg/s).", teaching + 1, peak);
-                rec.label = teaching;
-                LightLock_Lock(&shared.lock);
-                if (shared.count < EXAMPLES_MAX) {
-                    shared.examples[shared.count++] = rec;
-                    shared.generation++;
-                }
-                LightLock_Unlock(&shared.lock);
-                LightEvent_Signal(&shared.wake);
-            } else {
-                LightLock_Lock(&shared.lock);
-                int trained = shared.trained, guess = 0;
-                float d = 0.0f;
-                if (trained) {
-                    guess = gesture_classify(&infer, &rec, &p);
-                    d = gesture_strangeness(shared.examples, shared.count, &rec, guess);
-                }
-                LightLock_Unlock(&shared.lock);
-                if (!trained)
-                    snprintf(result, sizeof result, "Still learning: try again in a moment.");
-                else if (d > GESTURE_MAX_STRANGENESS)
-                    snprintf(result, sizeof result, "Not one I know (distance %.1f from %d).",
-                             d, guess + 1);
-                else
-                    snprintf(result, sizeof result, "Gesture %d (distance %.1f, p %.2f, %.0f deg/s).",
-                             guess + 1, d, p, peak);
-            }
+            finish(&rec, recording, &ui);
             recording = 0;
         }
 
         LightLock_Lock(&shared.lock);
-        int counts[GESTURE_CLASSES] = { 0 };
-        for (int i = 0; i < shared.count; i++)
-            counts[shared.examples[i].label]++;
-        int ready = gesture_ready(shared.examples, shared.count);
-        LightLock_Unlock(&shared.lock);
-
-        printf("\x1b[1;1Hmlp3ds %s gesture example\n\n", MLP3DS_VERSION);
-        printf("Teach: LEFT/RIGHT picks a gesture.\n");
-        printf("  Hold A, tilt or turn the console, let go.\n");
-        printf("Test: hold B, tilt or turn it, let go.\n");
-        printf("The gyroscope sees turning, not moving.\n");
-        printf("Distance 1 is like your examples, over %.0f is new.\n\n",
-               GESTURE_MAX_STRANGENESS);
         for (int c = 0; c < GESTURE_CLASSES; c++)
-            printf("  %c gesture %d: %2d examples\x1b[K\n",
-                   c == teaching ? '>' : ' ', c + 1, counts[c]);
-        printf("\n");
-        if (!ready)
-            printf("Teach each gesture about 5 times.\x1b[K\n");
-        else
-            printf("Training: step %3d of %d, loss %.3f\x1b[K\n",
-                   shared.step, ROUND_STEPS, shared.loss);
-        if (recording)
-            printf("Recording: %3d frames\x1b[K\n", rec.frames);
-        else
-            printf("%s\x1b[K\n", result);
-        printf("\nSlowest frame in the last second: %.1f ms\x1b[K\n", slowest_shown);
-        printf("\nSTART quits.\n");
+            ui.counts[c] = 0;
+        for (int i = 0; i < shared.count; i++)
+            ui.counts[shared.examples[i].label]++;
+        ui.ready = gesture_ready(shared.examples, shared.count);
+        ui.step = shared.step;
+        ui.loss = shared.loss;
+        LightLock_Unlock(&shared.lock);
+        ui.seconds = (svcGetSystemTick() - begin) / (CPU_TICKS_PER_MSEC * 1000.0f);
 
-        gspWaitForVBlank();
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        ui_draw_top(top, &ui);
+        ui_draw_bottom(bottom, &ui);
+        C3D_FrameEnd(0);
+
         u64 now = svcGetSystemTick();
         float ms = (now - last) / CPU_TICKS_PER_MSEC;
         last = now;
         if (ms > slowest)
             slowest = ms;
         if (++frame % 60 == 0) {
-            slowest_shown = slowest;
+            ui.slowest_ms = slowest;
             slowest = 0.0f;
         }
     }
-
-    shared.quit = 1;
-    LightEvent_Signal(&shared.wake);
-    threadJoin(worker, U64_MAX);
-    threadFree(worker);
-    return NULL;
 }
 
 int main(void)
 {
     gfxInitDefault();
-    consoleInit(GFX_TOP, NULL);
     HIDUSER_EnableGyroscope();
 
-    const char *err = run();
+    const char *err = start();
     if (err) {
+        consoleInit(GFX_TOP, NULL);
         printf("%s\n\nPress START to quit.\n", err);
         while (aptMainLoop()) {
             hidScanInput();
@@ -231,8 +219,24 @@ int main(void)
                 break;
             gspWaitForVBlank();
         }
+    } else {
+        C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+        C2D_Init(4096);
+        C2D_Prepare();
+        ui_init();
+        loop(C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT),
+             C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT));
+        ui_exit();
+        C2D_Fini();
+        C3D_Fini();
     }
 
+    if (worker) {
+        shared.quit = 1;
+        LightEvent_Signal(&shared.wake);
+        threadJoin(worker, U64_MAX);
+        threadFree(worker);
+    }
     mlp_free(train.g);
     mlp_free(infer.g);
     HIDUSER_DisableGyroscope();
