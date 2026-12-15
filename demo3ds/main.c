@@ -25,7 +25,8 @@ u32 __ctru_linear_heap_size = 10 * 1024 * 1024;
 #define KEY_W        32      /* digit keys under the canvas */
 #define BRUSH        7.0f
 #define TRAIN_MS     28.0    /* training time per frame */
-#define CURVE_LEN    150
+#define CURVE_LEN    150     /* even, so a full curve halves cleanly */
+#define TALLY_STEPS  20      /* training steps per tally */
 
 #define SHIPPED    "romfs:/digits.mlp3"
 #define SAVE_DIR   "sdmc:/3ds/mlp3ds"
@@ -38,6 +39,15 @@ typedef struct {
     float loss_sum;
     int   steps, correct, seen;
 } tally;
+
+/* The loss over the whole run: each point averages `stride` tallies. When
+ * the curve fills up, neighbours merge and the stride doubles. */
+typedef struct {
+    float y[CURVE_LEN];
+    int   n, stride;
+    float sum;
+    int   summed;
+} loss_curve;
 
 typedef struct {
     mlp_graph   *g;
@@ -57,9 +67,8 @@ typedef struct {
 
     int         *order;
     int          cursor, epoch;
-    tally        run;          /* since the last curve point */
-    float        curve[CURVE_LEN];
-    int          curve_n;
+    tally        run;          /* since the last tally */
+    loss_curve   curve;
     float        train_acc, test_acc, samples_per_sec;
 
     char         status[96];
@@ -203,7 +212,7 @@ static void start_training(void)
     a.mode = MODE_TRAIN;
     a.cursor = a.train.count;
     a.epoch = 0;
-    a.curve_n = 0;
+    a.curve = (loss_curve){ .stride = 1 };
     a.train_acc = a.test_acc = 0;
     memset(&a.run, 0, sizeof a.run);
     say("Training from scratch on %d MNIST digits.", a.train.count);
@@ -217,6 +226,22 @@ static void stop_training(void)
 }
 
 /* Train until this frame's time is used up. */
+static void curve_add(loss_curve *c, float loss)
+{
+    c->sum += loss;
+    if (++c->summed < c->stride)
+        return;
+    c->y[c->n++] = c->sum / c->stride;
+    c->sum = 0.0f;
+    c->summed = 0;
+    if (c->n == CURVE_LEN) {
+        for (int i = 0; i < CURVE_LEN / 2; i++)
+            c->y[i] = (c->y[2 * i] + c->y[2 * i + 1]) / 2;
+        c->n = CURVE_LEN / 2;
+        c->stride *= 2;
+    }
+}
+
 static void train_frame(void)
 {
     u64 start = svcGetSystemTick();
@@ -241,12 +266,8 @@ static void train_frame(void)
         a.cursor += BATCH;
         samples += BATCH;
 
-        if (a.run.steps == 20) {
-            if (a.curve_n == CURVE_LEN) {
-                memmove(a.curve, a.curve + 1, (CURVE_LEN - 1) * sizeof *a.curve);
-                a.curve_n--;
-            }
-            a.curve[a.curve_n++] = a.run.loss_sum / a.run.steps;
+        if (a.run.steps == TALLY_STEPS) {
+            curve_add(&a.curve, a.run.loss_sum / a.run.steps);
             a.train_acc = (float)a.run.correct / a.run.seen;
             memset(&a.run, 0, sizeof a.run);
         }
@@ -366,18 +387,23 @@ static void draw_guess(void)
 static void draw_training(void)
 {
     text(12, 8, 0.6f, TEXT, 0, "Epoch %d   %.0f digits/s", a.epoch, a.samples_per_sec);
-    text(12, 28, 0.5f, DIM, 0, "train %.1f%%   test %.1f%%",
-         100 * a.train_acc, 100 * a.test_acc);
+    if (a.epoch > 1 && a.test.count)
+        text(12, 28, 0.5f, DIM, 0, "train %.1f%%   test %.1f%%",
+             100 * a.train_acc, 100 * a.test_acc);
+    else
+        text(12, 28, 0.5f, DIM, 0, "train %.1f%%   test after epoch 1",
+             100 * a.train_acc);
 
     const float x0 = 12, y0 = 56, w = 176, h = 140;
     C2D_DrawRectSolid(x0, y0, 0.5f, w, h, PANEL);
     text(x0 + 4, y0 + 2, 0.45f, DIM, 0, "loss");
     float top = 0.0f;
-    for (int i = 0; i < a.curve_n; i++)
-        top = a.curve[i] > top ? a.curve[i] : top;
-    for (int i = 1; i < a.curve_n; i++) {
+    const float *y = a.curve.y;
+    for (int i = 0; i < a.curve.n; i++)
+        top = y[i] > top ? y[i] : top;
+    for (int i = 1; i < a.curve.n; i++) {
         float xa = x0 + w * (i - 1) / (CURVE_LEN - 1), xb = x0 + w * i / (CURVE_LEN - 1);
-        float ya = y0 + h - h * a.curve[i - 1] / top, yb = y0 + h - h * a.curve[i] / top;
+        float ya = y0 + h - h * y[i - 1] / top, yb = y0 + h - h * y[i] / top;
         C2D_DrawLine(xa, ya, ACCENT, xb, yb, ACCENT, 2.0f, 0.5f);
     }
 }
@@ -425,7 +451,9 @@ static void draw_bottom(void)
         C2D_DrawCircleSolid(p.x, p.y, 0.5f, BRUSH, INK);
     }
     if (a.n_pts == 0)
-        text(160, 170, 0.5f, DIM, C2D_AlignCenter, "Wrong guess? Tap the right digit to teach it.");
+        text(160, 170, 0.5f, DIM, C2D_AlignCenter,
+             a.mode == MODE_TRAIN ? "Draw to test the network as it learns."
+                                  : "Wrong guess? Tap the right digit to teach it.");
 
     for (int d = 0; d < DIGITS_CLASSES; d++) {
         C2D_DrawRectSolid(d * KEY_W + 1, CANVAS_H + 1, 0.5f, KEY_W - 2, 240 - CANVAS_H - 2, PANEL);
