@@ -391,8 +391,7 @@ static void draw_training(void)
         text(12, 28, 0.5f, DIM, 0, "train %.1f%%   test %.1f%%",
              100 * a.train_acc, 100 * a.test_acc);
     else
-        text(12, 28, 0.5f, DIM, 0, "train %.1f%%   test after epoch 1",
-             100 * a.train_acc);
+        text(12, 28, 0.5f, DIM, 0, "train %.1f%%", 100 * a.train_acc);
 
     const float x0 = 12, y0 = 56, w = 176, h = 140;
     C2D_DrawRectSolid(x0, y0, 0.5f, w, h, PANEL);
