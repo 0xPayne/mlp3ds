@@ -20,9 +20,9 @@ extern "C" {
 #endif
 
 #define MLP3DS_VERSION_MAJOR 0
-#define MLP3DS_VERSION_MINOR 3
-#define MLP3DS_VERSION_PATCH 1
-#define MLP3DS_VERSION       "0.3.1"
+#define MLP3DS_VERSION_MINOR 4
+#define MLP3DS_VERSION_PATCH 0
+#define MLP3DS_VERSION       "0.4.0"
 
 typedef struct mlp_graph mlp_graph;
 
