@@ -4,7 +4,7 @@
 
 A small neural network library in C99 that trains on the Nintendo 3DS.
 
-It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 700 lines, so you can read it in an afternoon.
+It has dense layers, ReLU, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 700 lines in six files.
 
 You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. The digit recognizer below is a demo app built on the library, and it isn't part of the library.
 
@@ -83,10 +83,10 @@ Link `-lm`, which the template already does. There is no configuration. On a PC,
 
 You build a graph once, then run it many times. Every builder returns an `int` node id. Nodes are created in evaluation order, so the forward pass runs through them in order and backward runs in reverse.
 
-- **Rows are samples.** Tensors are row-major floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples. `mlp_set_batch(g, n)` runs the graph on the first `n` rows, so one graph serves both training batches and single reads.
+- **Rows are samples.** Tensors are row-major floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples. `mlp_set_batch(g, n)` runs the graph on the first `n` rows, so the same graph runs training batches and single reads.
 - **Memory is allocated at build time.** Every value, gradient and optimizer state is allocated when its node is created. Forward, backward and the optimizers never allocate, which suits a console with a fixed memory budget.
 - **Errors stick.** After the first failure, such as mismatched shapes or no memory, builders return -1 and every later call does nothing. Check `mlp_error(g)` once after building.
-- **Zeros are skipped.** Matmul skips zero inputs. An MNIST digit lights 150 of its 784 pixels on average, so the demo network does about 5 times fewer multiply-adds per training sample.
+- **Zeros are skipped.** Matmul skips zero inputs. An MNIST digit has 150 nonzero pixels out of 784 on average, so the demo network does about 5 times fewer multiply-adds per training sample.
 - **Results are reproducible.** Initialization uses a xorshift generator seeded by `mlp_new`, not `rand()`. Two training runs with the same seed and data write byte-identical weight files.
 
 ## API
@@ -114,7 +114,7 @@ All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds t
 | `mlp_data(g, node)`, `mlp_grad(g, node)` | Pointers to a node's values and gradients |
 | `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's live rows and columns |
 
-Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, in the machine's byte order. x86, ARM and the 3DS are all little-endian, so files move freely between them. Loading checks every shape against the graph before it changes any weight.
+Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, in the machine's byte order. x86, ARM and the 3DS are all little-endian, so a file saved on one loads on the others. Loading checks every shape against the graph before it changes any weight.
 
 ## On an Old 3DS
 
@@ -133,7 +133,7 @@ The New 3DS has not been tested yet. Its faster CPU and larger memory should hel
 
 ## Adding an op
 
-Each op is a row in one table, so adding one touches four places. ReLU is the simplest one to copy.
+Each op is a row in one table. Adding one takes five steps in four files. ReLU is the simplest op to copy.
 
 1. Add `OP_YOURS` to the `mlp_op` enum in `src/internal.h`.
 2. In `src/ops.c`, write the builder. It checks the inputs' shapes and calls `mlp__push`:
@@ -161,7 +161,7 @@ Each op is a row in one table, so adding one touches four places. ReLU is the si
    }
    ```
 
-4. Add a row to `mlp__ops` at the bottom of `src/ops.c`. `rowwise` is 1 when the output has one row per input row, so it follows `mlp_set_batch`.
+4. Add a row to `mlp__ops` at the bottom of `src/ops.c`. Set `rowwise` to 1 when the output has one row per input row. The output's row count then follows `mlp_set_batch`.
 5. Declare the builder in `include/mlp3ds.h`, and add a gradient check to `tests/test.c` like `test_grad_relu`. The check compares your backward against finite differences.
 
 New optimizers go in `src/optim.c` and loop over the `OP_PARAM` nodes.
@@ -181,7 +181,7 @@ New optimizers go in `src/optim.c` and loop over the `OP_PARAM` nodes.
 
 To install it, download `mlp3ds.3dsx` from the [releases](../../releases), put it in `sdmc:/3ds/`, and open it from the Homebrew Launcher. It is about 55 MB, because MNIST is bundled so the console can train.
 
-The PC and the console share the network definition and the drawing rasterizer in `tools/digits.c`. Weights trained on a PC load on the 3DS, and the other way round.
+The PC and the console share the network definition and the drawing rasterizer in `tools/digits.c`. The shipped weights were trained on a PC with `tools/train_mnist.c`, and the 3DS loads them unchanged.
 
 ## Building
 
