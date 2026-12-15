@@ -153,8 +153,15 @@ static const char *run(gesture_net *train, gesture_net *infer)
                 snprintf(result, sizeof result, "Still learning: try again in a moment.");
             } else {
                 int guess = gesture_classify(infer, &rec, &p);
-                snprintf(result, sizeof result, "That was gesture %d (p %.2f, %.0f deg/s).",
-                         guess + 1, p, peak);
+                LightLock_Lock(&shared.lock);
+                float d = gesture_strangeness(shared.examples, shared.count, &rec, guess);
+                LightLock_Unlock(&shared.lock);
+                if (d > GESTURE_MAX_STRANGENESS)
+                    snprintf(result, sizeof result, "Not one I know (distance %.1f from %d).",
+                             d, guess + 1);
+                else
+                    snprintf(result, sizeof result, "Gesture %d (distance %.1f, p %.2f, %.0f deg/s).",
+                             guess + 1, d, p, peak);
             }
             recording = 0;
         }
@@ -175,7 +182,9 @@ static const char *run(gesture_net *train, gesture_net *infer)
         printf("Teach: LEFT/RIGHT picks a gesture.\n");
         printf("  Hold A, tilt or turn the console, let go.\n");
         printf("Test: hold B, tilt or turn it, let go.\n");
-        printf("The gyroscope sees turning, not moving.\n\n");
+        printf("The gyroscope sees turning, not moving.\n");
+        printf("Distance 1 is like your examples, over %.0f is new.\n\n",
+               GESTURE_MAX_STRANGENESS);
         for (int c = 0; c < GESTURE_CLASSES; c++)
             printf("  %c gesture %d: %2d examples\x1b[K\n",
                    c == teaching ? '>' : ' ', c + 1, counts[c]);

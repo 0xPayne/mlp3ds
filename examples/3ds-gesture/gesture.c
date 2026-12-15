@@ -39,6 +39,52 @@ void gesture_features(const gesture_example *e, int start, int end, float *out)
         out[j] *= scale;
 }
 
+static float distance(const float *a, const float *b)
+{
+    float sum = 0.0f;
+    for (int j = 0; j < GESTURE_FEATURES; j++)
+        sum += (a[j] - b[j]) * (a[j] - b[j]);
+    return sqrtf(sum);
+}
+
+/* The distance from f to the nearest example of label in ex, skipping
+ * example `skip`. */
+static float nearest(const gesture_example *ex, int count, const float *f,
+                     int label, int skip)
+{
+    float best = INFINITY, g[GESTURE_FEATURES];
+    for (int i = 0; i < count; i++) {
+        if (ex[i].label != label || i == skip)
+            continue;
+        gesture_features(&ex[i], 0, ex[i].frames, g);
+        float d = distance(f, g);
+        if (d < best)
+            best = d;
+    }
+    return best;
+}
+
+float gesture_strangeness(const gesture_example *ex, int count,
+                          const gesture_example *e, int label)
+{
+    float f[GESTURE_FEATURES], g[GESTURE_FEATURES], spread = 0.0f;
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        if (ex[i].label != label)
+            continue;
+        gesture_features(&ex[i], 0, ex[i].frames, g);
+        float d = nearest(ex, count, g, label, i);
+        if (d < INFINITY) {
+            spread += d;
+            n++;
+        }
+    }
+    if (!n)
+        return INFINITY;
+    gesture_features(e, 0, e->frames, f);
+    return nearest(ex, count, f, label, -1) / (spread / n + 1e-6f);
+}
+
 float gesture_peak(const gesture_example *e)
 {
     float peak = 0.0f;

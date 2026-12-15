@@ -1,19 +1,24 @@
 /*
  * Trains the gesture example's network on made-up gyroscope recordings, four
  * of each gesture as a player would teach it, and checks it recognizes new
- * ones. The gestures: a turn around x, a turn around y, and a twist back and
- * forth around z, each peaking at 100 to 400 degrees a second, at a random
- * speed, with drift and noise. Moving the console without turning it gives
- * only the drift and noise, which gesture_peak must tell apart.
+ * ones, and turns down motions it was never taught.
+ *
+ * Every motion peaks at 100 to 400 degrees a second, at a random speed, with
+ * drift and noise. Taught: a turn around x, a turn around y, and a twist back
+ * and forth around z. Never taught: a turn around z, a turn the other way
+ * around x, a twist around x and a diagonal turn. Moving the console without
+ * turning it gives only drift and noise, which gesture_peak must tell apart.
  */
 #include <math.h>
 #include <stdio.h>
 
 #include "gesture.h"
 
-#define TEACH 4
-#define TEST  60
-#define STEPS 300
+#define TEACH  4
+#define TEST   60
+#define STEPS  300
+#define MOVED  -1   /* a kind: moved, not turned */
+#define KINDS  7    /* 0 to 2 taught, 3 to 6 not */
 
 static uint32_t rng = 7;
 
@@ -25,24 +30,29 @@ static float uniform(float lo, float hi)
     return lo + (hi - lo) * (rng >> 8) * (1.0f / 16777216.0f);
 }
 
-static void record(gesture_example *e, int label)
+static void record(gesture_example *e, int kind)
 {
     const float pi = 3.14159265f;
-    float size = uniform(100, 400), bias[3];
+    float size = kind == MOVED ? 0.0f : uniform(100, 400), bias[3];
     e->frames = (int)uniform(40, GESTURE_FRAMES_MAX);
-    e->label = label;
+    e->label = kind < GESTURE_CLASSES ? kind : -1;
     for (int c = 0; c < 3; c++)
         bias[c] = uniform(-5, 5);
     for (int t = 0; t < e->frames; t++) {
         float s = (float)t / (e->frames - 1);
-        for (int c = 0; c < 3; c++)
-            e->rate[t][c] = bias[c] + uniform(-0.1f, 0.1f) * (label < 0 ? 100 : size);
-        if (label < 0)
-            continue;   /* moved, not turned: noise of up to 10 deg/s */
-        if (label == 2)
-            e->rate[t][2] += size * sinf(2 * pi * s);
-        else
-            e->rate[t][label] += size * sinf(pi * s);
+        float bump = size * sinf(pi * s), twist = size * sinf(2 * pi * s);
+        float *r = e->rate[t];
+        for (int c = 0; c < 3; c++)   /* noise of up to 10 deg/s when moved */
+            r[c] = bias[c] + uniform(-0.1f, 0.1f) * (kind == MOVED ? 100 : size);
+        switch (kind) {
+        case 0: r[0] += bump; break;
+        case 1: r[1] += bump; break;
+        case 2: r[2] += twist; break;
+        case 3: r[2] += bump; break;
+        case 4: r[0] -= bump; break;
+        case 5: r[0] += twist; break;
+        case 6: r[0] += 0.7f * bump; r[1] += 0.7f * bump; break;
+        }
     }
 }
 
@@ -76,23 +86,35 @@ int main(void)
         return 1;
     }
 
-    int right = 0, turned = 0, moved = 0;
+    int right = 0, turned = 0, moved = 0, rejected = 0;
+    float novel_p = 0;
     for (int i = 0; i < TEST; i++) {
         float p;
         record(&test, i % GESTURE_CLASSES);
-        right += gesture_classify(&infer, &test, &p) == test.label;
+        int guess = gesture_classify(&infer, &test, &p);
+        right += guess == test.label
+            && gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
+               <= GESTURE_MAX_STRANGENESS;
         turned += gesture_peak(&test) >= GESTURE_MIN_TURN;
-        record(&test, -1);
+
+        record(&test, GESTURE_CLASSES + i % (KINDS - GESTURE_CLASSES));
+        guess = gesture_classify(&infer, &test, &p);
+        novel_p += p;
+        rejected += gesture_strangeness(teach, GESTURE_CLASSES * TEACH, &test, guess)
+                    > GESTURE_MAX_STRANGENESS;
+
+        record(&test, MOVED);
         moved += gesture_peak(&test) < GESTURE_MIN_TURN;
     }
+    printf("gesture: loss %.3f after %d steps, %d of %d taught gestures right, "
+           "%d of %d untaught ones turned down (the network alone gave them p %.2f)\n",
+           loss, STEPS, right, TEST, rejected, TEST, novel_p / TEST);
     if (turned != TEST || moved != TEST) {
         fprintf(stderr, "gesture_peak: %d of %d turns and %d of %d moves told apart\n",
                 turned, TEST, moved, TEST);
         return 1;
     }
-    printf("gesture: loss %.3f after %d steps, %d of %d new gestures right\n",
-           loss, STEPS, right, TEST);
     mlp_free(train.g);
     mlp_free(infer.g);
-    return right >= TEST * 9 / 10 ? 0 : 1;
+    return right >= TEST * 9 / 10 && rejected >= TEST * 9 / 10 ? 0 : 1;
 }
