@@ -3,6 +3,17 @@
 
 #include "mlp3ds.h"
 
+/* Built with -DMLP3DS_NO_TRAINING, graphs keep no grads or optimizer state,
+ * and the training code is left out. */
+#ifdef MLP3DS_NO_TRAINING
+#define MLP_TRAINING 0
+#else
+#define MLP_TRAINING 1
+#endif
+/* A training-only function in a table, NULL in an inference build so the
+ * compiler drops the function. */
+#define TRAINING_ONLY(f) (MLP_TRAINING ? (f) : NULL)
+
 typedef enum {
     OP_INPUT,
     OP_PARAM,

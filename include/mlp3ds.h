@@ -55,6 +55,10 @@ int mlp_dense(mlp_graph *g, int x, int units);
 void mlp_set_batch(mlp_graph *g, int rows);
 /* Evaluate every node up to and including `node`. */
 void mlp_forward(mlp_graph *g, int node);
+
+/* Training. Build with -DMLP3DS_NO_TRAINING to leave it out: graphs then
+ * keep only their values, about a quarter of the memory for the params. */
+#ifndef MLP3DS_NO_TRAINING
 /* Fill the grads of every node up to `loss`, which must be 1x1. It clears
  * the old grads first, so there is nothing to zero between steps. */
 void mlp_backward(mlp_graph *g, int loss);
@@ -62,6 +66,9 @@ void mlp_backward(mlp_graph *g, int loss);
 void mlp_sgd(mlp_graph *g, float lr, float momentum);
 /* Adam with beta1 0.9, beta2 0.999. 0.001 is a usual rate. */
 void mlp_adam(mlp_graph *g, float lr);
+/* A node's grads, laid out like mlp_data. NULL for inputs. */
+float *mlp_grad(mlp_graph *g, int node);
+#endif
 
 /* Save or load every param, in creation order. 0 on success, -1 on failure.
  * Load into a graph built the same way as the one that saved. A failed load
@@ -77,13 +84,15 @@ size_t mlp_save_size(const mlp_graph *g);
 int mlp_save_mem(const mlp_graph *g, void *buf, size_t size);
 int mlp_load_mem(mlp_graph *g, const void *data, size_t size);
 
-/* A node's values or grads, row after row, mlp_rows by mlp_cols. Write an
- * input's samples through mlp_data. Inputs have no grad, so mlp_grad returns
- * NULL for them, and both return NULL for a node id that does not exist. */
+/* A node's values, row after row, mlp_rows by mlp_cols. Write an input's
+ * samples through mlp_data. NULL for a node id that does not exist. */
 float *mlp_data(mlp_graph *g, int node);
-float *mlp_grad(mlp_graph *g, int node);
 int    mlp_rows(const mlp_graph *g, int node);
 int    mlp_cols(const mlp_graph *g, int node);
+
+/* The bytes of memory the graph holds: values, grads, optimizer state and
+ * the node table. */
+size_t mlp_bytes(const mlp_graph *g);
 
 #ifdef __cplusplus
 }

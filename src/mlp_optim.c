@@ -2,6 +2,8 @@
 
 #include "mlp_internal.h"
 
+#ifndef MLP3DS_NO_TRAINING
+
 void mlp_sgd(mlp_graph *g, float lr, float momentum)
 {
     if (g->err)
@@ -46,3 +48,4 @@ void mlp_adam(mlp_graph *g, float lr)
         }
     }
 }
+#endif

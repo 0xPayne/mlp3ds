@@ -370,6 +370,25 @@ static void test_embedded_example_weights(void)
     mlp_free(g);
 }
 
+/* A training graph also holds a grad for every node but the input, and
+ * Adam's two buffers for every param. */
+static void test_bytes(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, mlp_input(g, 1, 784), 128)), 10));
+    /* Node 0 is the input. mlp_dense adds weights, bias, matmul and add, so
+     * nodes 1, 2, 6 and 7 are params. */
+    size_t expect = 0;
+    for (int i = 0; i <= probs; i++) {
+        size_t buffers = i == 0 ? 1 : (i == 1 || i == 2 || i == 6 || i == 7) ? 4 : 2;
+        expect += buffers * mlp_rows(g, i) * mlp_cols(g, i) * sizeof(float);
+    }
+    size_t bytes = mlp_bytes(g);
+    printf("784-128-10 for one sample, training build: %zu bytes\n", bytes);
+    CHECK(bytes >= expect && bytes - expect < 4096);
+    mlp_free(g);
+}
+
 /* Every activation can carry a hidden layer that learns XOR. */
 static void test_adam_learns_xor(void)
 {
@@ -418,6 +437,7 @@ int main(void)
     test_save_load();
     test_save_load_mem();
     test_embedded_example_weights();
+    test_bytes();
 
     if (failures) {
         fprintf(stderr, "%d check(s) failed\n", failures);

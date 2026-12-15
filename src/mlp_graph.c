@@ -81,9 +81,9 @@ int mlp__push(mlp_graph *g, mlp_op op, int a, int b, int rows, int cols)
 
     size_t size = (size_t)rows * cols;
     int ok = (n.val = calloc(size, sizeof(float))) != NULL;
-    if (op != OP_INPUT)
+    if (MLP_TRAINING && op != OP_INPUT)
         ok = ok && (n.grad = calloc(size, sizeof(float)));
-    if (op == OP_PARAM)
+    if (MLP_TRAINING && op == OP_PARAM)
         ok = ok && (n.m = calloc(size, sizeof(float)))
                 && (n.v = calloc(size, sizeof(float)));
     if (!ok) {
@@ -131,6 +131,20 @@ void mlp_forward(mlp_graph *g, int node)
     }
 }
 
+size_t mlp_bytes(const mlp_graph *g)
+{
+    if (g == &out_of_memory)
+        return 0;
+    size_t bytes = sizeof *g + (size_t)g->cap * sizeof *g->nodes;
+    for (int i = 0; i < g->n; i++) {
+        const mlp_node *n = &g->nodes[i];
+        int buffers = 1 + !!n->grad + !!n->m + !!n->v;
+        bytes += (size_t)buffers * n->cap * n->cols * sizeof(float);
+    }
+    return bytes;
+}
+
+#ifndef MLP3DS_NO_TRAINING
 void mlp_backward(mlp_graph *g, int loss)
 {
     if (g->err || !mlp__valid(g, loss))
@@ -152,14 +166,15 @@ void mlp_backward(mlp_graph *g, int loss)
     }
 }
 
-float *mlp_data(mlp_graph *g, int node)
-{
-    return mlp__valid(g, node) ? g->nodes[node].val : NULL;
-}
-
 float *mlp_grad(mlp_graph *g, int node)
 {
     return mlp__valid(g, node) ? g->nodes[node].grad : NULL;
+}
+#endif
+
+float *mlp_data(mlp_graph *g, int node)
+{
+    return mlp__valid(g, node) ? g->nodes[node].val : NULL;
 }
 
 int mlp_rows(const mlp_graph *g, int node)
