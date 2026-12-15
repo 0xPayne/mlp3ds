@@ -117,6 +117,13 @@ static void test_errors_stick(void)
     CHECK(mlp_matmul(g, a, b) == -1);
     CHECK(mlp_relu(g, a) == -1);
     CHECK(strstr(mlp_error(g), "matmul") != NULL);
+
+    float before = mlp_data(g, a)[0];
+    mlp_grad(g, a)[0] = 1.0f;
+    mlp_adam(g, 0.1f);
+    mlp_sgd(g, 0.1f, 0.9f);
+    CHECK(mlp_data(g, a)[0] == before);
+    CHECK(mlp_save(g, "build/failed.mlp3") == -1);
     mlp_free(g);
 }
 

@@ -163,6 +163,18 @@ static void relu_backward(mlp_graph *g, mlp_node *y)
 
 /* softmax over each row */
 
+/* log(sum(exp(x))), shifted by the max so exp cannot overflow */
+static float log_sum_exp(const float *x, int n)
+{
+    float max = x[0], sum = 0.0f;
+    for (int j = 1; j < n; j++)
+        if (x[j] > max)
+            max = x[j];
+    for (int j = 0; j < n; j++)
+        sum += expf(x[j] - max);
+    return logf(sum) + max;
+}
+
 static void softmax_row(const float *x, float *p, int n)
 {
     float max = x[0], sum = 0.0f;
@@ -229,13 +241,7 @@ static void softmax_xent_forward(mlp_graph *g, mlp_node *loss)
 
     for (int i = 0; i < x->rows; i++) {
         const float *xr = x->val + i * n, *yr = y->val + i * n;
-        float max = xr[0], sum = 0.0f;
-        for (int j = 1; j < n; j++)
-            if (xr[j] > max)
-                max = xr[j];
-        for (int j = 0; j < n; j++)
-            sum += expf(xr[j] - max);
-        float log_sum = logf(sum) + max;
+        float log_sum = log_sum_exp(xr, n);
         for (int j = 0; j < n; j++)
             total -= yr[j] * (xr[j] - log_sum);
     }
@@ -248,14 +254,14 @@ static void softmax_xent_backward(mlp_graph *g, mlp_node *loss)
     const mlp_node *y = NODE(loss->b);
     int n = x->cols;
     float scale = loss->grad[0] / x->rows;
-    float p[n];
 
     if (!x->grad)
         return;
     for (int i = 0; i < x->rows; i++) {
-        softmax_row(x->val + i * n, p, n);
+        const float *xr = x->val + i * n, *yr = y->val + i * n;
+        float log_sum = log_sum_exp(xr, n);
         for (int j = 0; j < n; j++)
-            x->grad[i * n + j] += scale * (p[j] - y->val[i * n + j]);
+            x->grad[i * n + j] += scale * (expf(xr[j] - log_sum) - yr[j]);
     }
 }
 

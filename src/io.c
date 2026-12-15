@@ -32,6 +32,8 @@ static uint32_t param_count(const mlp_graph *g)
 
 int mlp_save(const mlp_graph *g, const char *path)
 {
+    if (g->err)
+        return -1;
     FILE *f = fopen(path, "wb");
     if (!f)
         return -1;
@@ -53,6 +55,8 @@ int mlp_save(const mlp_graph *g, const char *path)
 /* Reads the whole file before touching the graph, so a bad file changes nothing. */
 int mlp_load(mlp_graph *g, const char *path)
 {
+    if (g->err)
+        return -1;
     size_t total = 0;
     for (int i = 0; i < g->n; i++)
         if (g->nodes[i].op == OP_PARAM)
