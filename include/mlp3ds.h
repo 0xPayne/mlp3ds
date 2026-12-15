@@ -42,8 +42,10 @@ int mlp_relu(mlp_graph *g, int x);
 int mlp_leaky_relu(mlp_graph *g, int x);
 int mlp_sigmoid(mlp_graph *g, int x);
 int mlp_tanh(mlp_graph *g, int x);
+/* Each row turned into probabilities that sum to 1. */
 int mlp_softmax(mlp_graph *g, int x);
-/* Mean cross-entropy of softmax(logits) against labels. A 1x1 node. */
+/* Mean cross-entropy of softmax(logits) against labels, one row per sample.
+ * Each label row is one-hot: 1 for the right class, 0 elsewhere. A 1x1 node. */
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 /* x W + b, with W initialized He-uniform from the graph's seed. */
 int mlp_dense(mlp_graph *g, int x, int units);
@@ -52,16 +54,23 @@ int mlp_dense(mlp_graph *g, int x, int units);
 void mlp_set_batch(mlp_graph *g, int rows);
 /* Evaluate every node up to and including `node`. */
 void mlp_forward(mlp_graph *g, int node);
-/* Fill the grads of every node up to `loss`, which must be 1x1. */
+/* Fill the grads of every node up to `loss`, which must be 1x1. It clears
+ * the old grads first, so there is nothing to zero between steps. */
 void mlp_backward(mlp_graph *g, int loss);
+/* Move every param against its grad. A momentum of 0 is plain SGD. */
 void mlp_sgd(mlp_graph *g, float lr, float momentum);
+/* Adam with beta1 0.9, beta2 0.999. 0.001 is a usual rate. */
 void mlp_adam(mlp_graph *g, float lr);
 
 /* Save or load every param, in creation order. 0 on success, -1 on failure.
- * A failed load leaves the graph unchanged. */
+ * Load into a graph built the same way as the one that saved. A failed load
+ * leaves the graph unchanged. */
 int mlp_save(const mlp_graph *g, const char *path);
 int mlp_load(mlp_graph *g, const char *path);
 
+/* A node's values or grads, row after row, mlp_rows by mlp_cols. Write an
+ * input's samples through mlp_data. Inputs have no grad, so mlp_grad returns
+ * NULL for them, and both return NULL for a node id that does not exist. */
 float *mlp_data(mlp_graph *g, int node);
 float *mlp_grad(mlp_graph *g, int node);
 int    mlp_rows(const mlp_graph *g, int node);
