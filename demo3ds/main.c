@@ -60,6 +60,7 @@ typedef struct {
     int          drawing;      /* stylus went down on the canvas */
     float        pixels[DIGITS_PIXELS];
     float        probs[DIGITS_CLASSES];
+    int          best;          /* the likeliest digit in probs */
 
     digits_set   lessons;      /* REPLAY MNIST samples, then the user's own */
     int          taught;
@@ -110,6 +111,7 @@ static void classify(void)
     memcpy(mlp_data(a.g, a.net.x), a.pixels, sizeof a.pixels);
     mlp_forward(a.g, a.net.probs);
     memcpy(a.probs, mlp_data(a.g, a.net.probs), sizeof a.probs);
+    a.best = mlp_argmax(a.g, a.net.probs, 0);
 }
 
 static int new_network(uint32_t seed)
@@ -257,10 +259,8 @@ static void train_frame(void)
         }
         const int *batch = a.order + a.cursor;
         a.run.loss_sum += digits_step(a.g, a.net, &a.train, batch, BATCH, 1e-3f);
-        const float *probs = mlp_data(a.g, a.net.probs);
         for (int i = 0; i < BATCH; i++)
-            a.run.correct += digits_argmax(probs + i * DIGITS_CLASSES)
-                          == a.train.labels[batch[i]];
+            a.run.correct += mlp_argmax(a.g, a.net.probs, i) == a.train.labels[batch[i]];
         a.run.seen += BATCH;
         a.run.steps++;
         a.cursor += BATCH;
@@ -325,6 +325,7 @@ static void clear_canvas(void)
     a.n_pts = 0;
     memset(a.pixels, 0, sizeof a.pixels);
     memset(a.probs, 0, sizeof a.probs);
+    a.best = 0;
 }
 
 static void handle_touch(u32 down, u32 held)
@@ -374,7 +375,7 @@ static void text(float x, float y, float size, u32 color, u32 flags, const char 
 
 static void draw_guess(void)
 {
-    int best = digits_argmax(a.probs);
+    int best = a.best;
     if (a.n_pts == 0) {
         text(100, 70, 1.0f, DIM, C2D_AlignCenter, "Draw a digit");
         text(100, 100, 0.6f, DIM, C2D_AlignCenter, "on the touchscreen");
@@ -414,7 +415,7 @@ static void draw_top(void)
     else
         draw_guess();
 
-    int best = digits_argmax(a.probs);
+    int best = a.best;
     for (int d = 0; d < DIGITS_CLASSES; d++) {
         float y = 10 + d * 17;
         text(206, y - 2, 0.5f, TEXT, 0, "%d", d);

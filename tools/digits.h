@@ -58,7 +58,6 @@ float digits_step(mlp_graph *g, digits_net net, const digits_set *set,
 void  digits_lesson(mlp_graph *g, digits_net net, const digits_set *set,
                     int slot, uint32_t *rng);
 float digits_accuracy(mlp_graph *g, digits_net net, const digits_set *set);
-int   digits_argmax(const float *probs);
 void  digits_shuffle(int *order, int n, uint32_t *rng);
 
 #endif

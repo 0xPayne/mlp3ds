@@ -207,20 +207,10 @@ float digits_accuracy(mlp_graph *g, digits_net net, const digits_set *set)
         digits_fill(g, net, set, order, n);
         mlp_forward(g, net.probs);
         for (int i = 0; i < n; i++)
-            correct += digits_argmax(mlp_data(g, net.probs) + i * DIGITS_CLASSES)
-                    == set->labels[start + i];
+            correct += mlp_argmax(g, net.probs, i) == set->labels[start + i];
     }
     free(order);
     return (float)correct / set->count;
-}
-
-int digits_argmax(const float *probs)
-{
-    int best = 0;
-    for (int i = 1; i < DIGITS_CLASSES; i++)
-        if (probs[i] > probs[best])
-            best = i;
-    return best;
 }
 
 void digits_shuffle(int *order, int n, uint32_t *rng)

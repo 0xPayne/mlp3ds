@@ -4,7 +4,7 @@
 
 A small neural network library in C99 that runs and trains on the Nintendo 3DS.
 
-It has dense layers, ReLU, leaky ReLU, sigmoid, tanh, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 830 lines in six files.
+It has dense layers, ReLU, leaky ReLU, sigmoid, tanh, softmax, cross-entropy, reverse-mode automatic differentiation, SGD, Adam and a weight file format. It needs only the C standard library and `libm`. The whole library is about 920 lines in six files.
 
 You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs. Train a network on the console, or train it on a PC in PyTorch or Keras and [load the weights on the 3DS](#training-on-a-pc). The digit recognizer below is a demo app built on the library. It is not part of the library.
 
@@ -88,7 +88,7 @@ LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
 
 CI builds the examples both ways.
 
-[`examples/3ds-gesture`](examples/3ds-gesture) learns gestures on the console. Hold A and move the console to teach it, then hold B to test it. It trains on a thread below the main loop's priority, so drawing never waits for training, and hands the weights over with `mlp_save_mem` and `mlp_load_mem`. The gesture code is plain C, and `make test` trains it on made-up gyroscope recordings.
+[`examples/3ds-gesture`](examples/3ds-gesture) learns gestures on the console. Hold A and move the console to teach it, then hold B to test it. It trains on a thread below the main loop's priority, so drawing never waits for training, and copies the weights into the graph it plays with using `mlp_copy_params`. A recording that is far from every example you taught gets "not one I know", because the network's probabilities alone always pick one of the gestures. The gesture code is plain C, and `make test` trains it on made-up gyroscope recordings.
 
 [`examples/3ds/main.c`](examples/3ds/main.c) is a complete 3DS program set up this way. It trains a 2-8-2 network on XOR for 500 Adam steps and prints the result. On an Old 3DS the training takes 71 ms. CI follows the steps above on a fresh copy of the template and builds the program with [`tools/check_3ds_template.sh`](tools/check_3ds_template.sh).
 
@@ -100,7 +100,7 @@ To build weights into the program instead of reading a file, put the weight file
 mlp_load_mem(g, net_bin, net_bin_size);
 ```
 
-[`examples/3ds-embedded/main.c`](examples/3ds-embedded/main.c) does this with the XOR weights from `examples/xor.c`, and CI builds it the same way. `mlp_save_mem` writes the weights to a buffer, for a save data archive or to copy them into another graph.
+[`examples/3ds-embedded/main.c`](examples/3ds-embedded/main.c) does this with the XOR weights from `examples/xor.c`, and CI builds it the same way. `mlp_save_mem` writes the weights to a buffer, for a save data archive.
 
 If the program only runs a network and never trains it, add a line under the template's other `CFLAGS` lines:
 
@@ -181,9 +181,11 @@ All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds t
 | `mlp_save(g, path)`, `mlp_load(g, path)` | Write or read every param. A failed load leaves the graph unchanged |
 | `mlp_save_mem(g, buf, size)`, `mlp_load_mem(g, data, size)` | The same, to and from memory |
 | `mlp_save_size(g)` | The bytes a save takes |
+| `mlp_copy_params(dst, src)` | Copy every param from one graph into another with the same params, such as from a graph that trains into one that plays. A failed copy leaves `dst` unchanged |
 | `mlp_data(g, node)`, `mlp_grad(g, node)` | Pointers to a node's values and gradients |
 | `mlp_bytes(g)` | The memory the graph holds |
 | `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's live rows and columns |
+| `mlp_argmax(g, node, row)` | The column of a row's largest value: the predicted class of a softmax |
 
 Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, in the machine's byte order. x86, ARM and the 3DS are all little-endian, so a file saved on one loads on the others. Loading checks every shape against the graph before it changes any weight.
 

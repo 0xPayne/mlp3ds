@@ -84,11 +84,20 @@ size_t mlp_save_size(const mlp_graph *g);
 int mlp_save_mem(const mlp_graph *g, void *buf, size_t size);
 int mlp_load_mem(mlp_graph *g, const void *data, size_t size);
 
+/* Copy every param of src into dst, such as from a graph that trains into
+ * one that plays. Both must have the same params in the same order; their
+ * batch sizes and other nodes may differ. 0 on success. On -1 dst is
+ * unchanged. */
+int mlp_copy_params(mlp_graph *dst, const mlp_graph *src);
+
 /* A node's values, row after row, mlp_rows by mlp_cols. Write an input's
  * samples through mlp_data. NULL for a node id that does not exist. */
 float *mlp_data(mlp_graph *g, int node);
 int    mlp_rows(const mlp_graph *g, int node);
 int    mlp_cols(const mlp_graph *g, int node);
+/* The column of the largest value in a row of a node: the predicted class
+ * when the node is a softmax. -1 for a node or row that does not exist. */
+int    mlp_argmax(const mlp_graph *g, int node, int row);
 
 /* The bytes of memory the graph holds: values, grads, optimizer state and
  * the node table. */

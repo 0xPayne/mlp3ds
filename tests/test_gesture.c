@@ -78,10 +78,8 @@ int main(void)
         loss = gesture_train_step(&train, teach, GESTURE_CLASSES * TEACH, &seed);
 
     /* The trained weights reach the batch-1 net the way the 3DS example
-     * hands them from its training thread. */
-    static unsigned char weights[1 << 16];
-    if (mlp_save_mem(train.g, weights, sizeof weights)
-        || mlp_load_mem(infer.g, weights, mlp_save_size(infer.g))) {
+     * hands them over from its training thread. */
+    if (mlp_copy_params(infer.g, train.g)) {
         fprintf(stderr, "weight handoff failed\n");
         return 1;
     }
