@@ -1,7 +1,7 @@
 /*
  * Weight file: "MLP3", u32 version, u32 param count, then for each param
- * u32 rows, u32 cols and rows * cols float32. Little-endian, which is what
- * the 3DS, x86 and arm64 all use.
+ * u32 rows, u32 cols and rows * cols float32, in the machine's byte order:
+ * little-endian on the 3DS, x86 and arm64.
  */
 #include <stdio.h>
 #include <stdlib.h>

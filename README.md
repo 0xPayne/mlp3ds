@@ -112,7 +112,7 @@ All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds t
 | `mlp_data(g, node)`, `mlp_grad(g, node)` | Pointers to a node's values and gradients |
 | `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's live rows and columns |
 
-Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, all little-endian. Loading checks every shape against the graph before it changes any weight.
+Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, in the machine's byte order. x86, ARM and the 3DS are all little-endian, so files move freely between them. Loading checks every shape against the graph before it changes any weight.
 
 ## On an Old 3DS
 
@@ -145,7 +145,7 @@ Each op is a row in one table, so adding one touches four places. ReLU is the si
    }
    ```
 
-3. Write the forward and backward kernels. Forward fills `n->val` for `n->rows` rows. Backward adds into the grads of its inputs with `+=`, because a node can feed more than one consumer. An input's grad is `NULL` when it is a graph input.
+3. Write the forward and backward kernels. Forward fills `n->val` for `n->rows` rows. Backward adds into the grads of its inputs with `+=`, because a node can feed more than one consumer. A graph input has no grad (`NULL`), so check before writing to it.
 
    ```c
    static void relu_backward(mlp_graph *g, mlp_node *y)

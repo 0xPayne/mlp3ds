@@ -109,6 +109,8 @@ int mlp_param(mlp_graph *g, int rows, int cols)
 
 void mlp_set_batch(mlp_graph *g, int rows)
 {
+    if (g->err)
+        return;
     for (int i = 0; i < g->n; i++) {
         mlp_node *n = &g->nodes[i];
         if (n->op == OP_INPUT)
