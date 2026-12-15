@@ -23,7 +23,40 @@ static int check_inputs(mlp_graph *g, int a, int b)
     return 1;
 }
 
-/* matmul: c = a b */
+/*
+ * matmul: c = a b
+ *
+ * Both passes walk the rows of b in the outer loop, so each row of b and of
+ * its grad is fetched once per batch, not once per sample. On the Old 3DS,
+ * which has no L2 cache, that fetch is the expensive part. Zeros in a are
+ * skipped: most pixels of a drawn digit are blank.
+ */
+
+/* y += s x, unrolled so four independent multiply-adds are in flight. */
+static void axpy(int n, float s, const float *restrict x, float *restrict y)
+{
+    int j = 0;
+    for (; j + 4 <= n; j += 4) {
+        float y0 = y[j] + s * x[j], y1 = y[j + 1] + s * x[j + 1];
+        float y2 = y[j + 2] + s * x[j + 2], y3 = y[j + 3] + s * x[j + 3];
+        y[j] = y0, y[j + 1] = y1, y[j + 2] = y2, y[j + 3] = y3;
+    }
+    for (; j < n; j++)
+        y[j] += s * x[j];
+}
+
+static float dot(int n, const float *x, const float *y)
+{
+    float s0 = 0.0f, s1 = 0.0f;
+    int j = 0;
+    for (; j + 2 <= n; j += 2) {
+        s0 += x[j] * y[j];
+        s1 += x[j + 1] * y[j + 1];
+    }
+    if (j < n)
+        s0 += x[j] * y[j];
+    return s0 + s1;
+}
 
 int mlp_matmul(mlp_graph *g, int a, int b)
 {
@@ -40,16 +73,12 @@ static void matmul_forward(mlp_graph *g, mlp_node *c)
     int k = a->cols, p = c->cols;
 
     memset(c->val, 0, (size_t)c->rows * p * sizeof(float));
-    for (int i = 0; i < c->rows; i++) {
-        const float *ar = a->val + i * k;
-        float *cr = c->val + i * p;
-        for (int t = 0; t < k; t++) {
-            float s = ar[t];
-            if (s == 0.0f)
-                continue;
-            const float *br = b->val + t * p;
-            for (int j = 0; j < p; j++)
-                cr[j] += s * br[j];
+    for (int t = 0; t < k; t++) {
+        const float *br = b->val + t * p;
+        for (int i = 0; i < c->rows; i++) {
+            float s = a->val[i * k + t];
+            if (s != 0.0f)
+                axpy(p, s, br, c->val + i * p);
         }
     }
 }
@@ -59,22 +88,16 @@ static void matmul_backward(mlp_graph *g, mlp_node *c)
     mlp_node *a = NODE(c->a), *b = NODE(c->b);
     int k = a->cols, p = c->cols;
 
-    for (int i = 0; i < c->rows; i++) {
-        const float *ar = a->val + i * k;
-        const float *dc = c->grad + i * p;
-        for (int t = 0; t < k; t++) {
-            const float *br = b->val + t * p;
-            if (a->grad) {
-                float s = 0.0f;
-                for (int j = 0; j < p; j++)
-                    s += dc[j] * br[j];
-                a->grad[i * k + t] += s;
-            }
-            if (b->grad && ar[t] != 0.0f) {
-                float *db = b->grad + t * p;
-                for (int j = 0; j < p; j++)
-                    db[j] += ar[t] * dc[j];
-            }
+    for (int t = 0; t < k; t++) {
+        const float *br = b->val + t * p;
+        float *db = b->grad ? b->grad + t * p : NULL;
+        for (int i = 0; i < c->rows; i++) {
+            const float *dc = c->grad + i * p;
+            float s = a->val[i * k + t];
+            if (a->grad)
+                a->grad[i * k + t] += dot(p, dc, br);
+            if (db && s != 0.0f)
+                axpy(p, s, dc, db);
         }
     }
 }

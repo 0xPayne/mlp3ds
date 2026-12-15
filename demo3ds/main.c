@@ -255,7 +255,10 @@ static void train_frame(void)
     classify();
 }
 
-/* Time training steps and single reads on this console. */
+/*
+ * Time each part of a training step, and a single read, on this console.
+ * Adam runs at rate 0: it does all its work but leaves the weights alone.
+ */
 static void benchmark(void)
 {
     if (a.lessons.count < BATCH) {
@@ -266,22 +269,31 @@ static void benchmark(void)
     for (int i = 0; i < BATCH; i++)
         order[i] = i;
 
-    u64 start = svcGetSystemTick();
-    for (int i = 0; i < 20; i++) {
+    enum { STEPS = 20, READS = 100 };
+    u64 fwd = 0, bwd = 0, adam = 0;
+    for (int i = 0; i < STEPS; i++) {
         digits_fill(a.g, a.net, &a.lessons, order, BATCH);
+        u64 t0 = svcGetSystemTick();
         mlp_forward(a.g, a.net.loss);
+        u64 t1 = svcGetSystemTick();
         mlp_backward(a.g, a.net.loss);
+        u64 t2 = svcGetSystemTick();
+        mlp_adam(a.g, 0.0f);
+        fwd += t1 - t0;
+        bwd += t2 - t1;
+        adam += svcGetSystemTick() - t2;
     }
-    double step_ms = ms_since(start) / 20;
+    double per_step = CPU_TICKS_PER_MSEC * STEPS;
+    double step_ms = (fwd + bwd + adam) / per_step;
 
-    start = svcGetSystemTick();
-    for (int i = 0; i < 100; i++) {
+    u64 start = svcGetSystemTick();
+    for (int i = 0; i < READS; i++) {
         digits_fill(a.g, a.net, &a.lessons, order + i % BATCH, 1);
         mlp_forward(a.g, a.net.probs);
     }
-    double read_ms = ms_since(start) / 100;
-    say("Batch of %d: %.1f ms (%.0f/s). One read: %.2f ms.",
-        BATCH, step_ms, BATCH * 1000 / step_ms, read_ms);
+    say("fwd %.1f  bwd %.1f  adam %.1f ms  (%.0f/s)  read %.2f ms",
+        fwd / per_step, bwd / per_step, adam / per_step,
+        BATCH * 1000 / step_ms, ms_since(start) / READS);
     classify();
 }
 
