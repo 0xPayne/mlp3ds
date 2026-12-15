@@ -37,7 +37,7 @@ build/%: tools/%.c $(DIGITS) $(LIB) $(HDR)
 
 # The README's example must be examples/xor.c, and it must learn XOR:
 # p is above 0.5 exactly when the two inputs differ.
-test: build/test build/test_digits build/xor build/test_cxx
+test: all
 	./build/test
 	./build/test_cxx
 	./build/test_digits
