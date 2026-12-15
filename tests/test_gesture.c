@@ -4,10 +4,11 @@
  * ones, and turns down motions it was never taught.
  *
  * Every motion peaks at 100 to 400 degrees a second, at a random speed, with
- * drift and noise. Taught: a turn around x, a turn around y, and a twist back
- * and forth around z. Never taught: a turn around z, a turn the other way
- * around x, a twist around x and a diagonal turn. Moving the console without
- * turning it gives only drift and noise, which gesture_peak must tell apart.
+ * drift and noise. Taught, as the example's cards show them: Nod, away and
+ * back around x; Shake, back and forth twice around y; Steer, away and back
+ * around z. Never taught: one-way turns around z and x, a single shake, and a
+ * diagonal turn. Moving the console without turning it gives only drift and
+ * noise, which gesture_peak must tell apart.
  */
 #include <math.h>
 #include <stdio.h>
@@ -45,12 +46,12 @@ static void record(gesture_example *e, int kind)
         for (int c = 0; c < 3; c++)   /* noise of up to 10 deg/s when moved */
             r[c] = bias[c] + uniform(-0.1f, 0.1f) * (kind == MOVED ? 100 : size);
         switch (kind) {
-        case 0: r[0] += bump; break;
-        case 1: r[1] += bump; break;
-        case 2: r[2] += twist; break;
+        case 0: r[0] += twist; break;                    /* Nod */
+        case 1: r[1] += size * sinf(4 * pi * s); break;  /* Shake */
+        case 2: r[2] += twist; break;                    /* Steer */
         case 3: r[2] += bump; break;
-        case 4: r[0] -= bump; break;
-        case 5: r[0] += twist; break;
+        case 4: r[0] += bump; break;
+        case 5: r[1] += twist; break;                    /* one shake, not two */
         case 6: r[0] += 0.7f * bump; r[1] += 0.7f * bump; break;
         }
     }

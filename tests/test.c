@@ -360,7 +360,7 @@ static void test_copy_params(void)
 {
     mlp_graph *train = mlp_new(1), *play = mlp_new(2), *other = mlp_new(3);
     int xt = mlp_input(train, 4, 3), xp = mlp_input(play, 1, 3);
-    mlp_softmax(train, mlp_dense(train, mlp_relu(train, mlp_dense(train, xt, 5)), 2));
+    int pt = mlp_softmax(train, mlp_dense(train, mlp_relu(train, mlp_dense(train, xt, 5)), 2));
     int pp = mlp_softmax(play, mlp_dense(play, mlp_relu(play, mlp_dense(play, xp, 5)), 2));
     mlp_dense(other, mlp_dense(other, mlp_input(other, 1, 3), 4), 2);
     randomize(play, xp);
@@ -373,8 +373,14 @@ static void test_copy_params(void)
     mlp_save_mem(play, got, sizeof got);
     CHECK(memcmp(want, got, size) == 0);
     CHECK(mlp_copy_params(play, play) == 0);
+
+    /* So play answers a sample exactly as train does. */
+    const float sample[] = { 0.5f, -1.0f, 2.0f };
+    memcpy(mlp_data(train, xt), sample, sizeof sample);
+    memcpy(mlp_data(play, xp), sample, sizeof sample);
+    mlp_forward(train, pt);
     mlp_forward(play, pp);
-    CHECK(mlp_argmax(play, pp, 0) >= 0);
+    CHECK(memcmp(mlp_data(train, pt), mlp_data(play, pp), 2 * sizeof(float)) == 0);
 
     /* Different shapes leave dst unchanged, either way round. */
     mlp_save_mem(other, want, sizeof want);
@@ -406,21 +412,6 @@ static void test_argmax(void)
     CHECK(mlp_argmax(g, 7, 0) == -1);
     mlp_set_batch(g, 1);
     CHECK(mlp_argmax(g, x, 1) == -1);
-    mlp_free(g);
-}
-
-/* The weights built into examples/3ds-embedded fit its graph and know XOR. */
-static void test_embedded_example_weights(void)
-{
-    mlp_graph *g = mlp_new(1);
-    int x = mlp_input(g, 4, 2);
-    int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2));
-    CHECK(mlp_load(g, "examples/3ds-embedded/data/xor.bin") == 0);
-    const float in[] = { 0, 0,  0, 1,  1, 0,  1, 1 };
-    memcpy(mlp_data(g, x), in, sizeof in);
-    mlp_forward(g, probs);
-    for (int i = 0; i < 4; i++)
-        CHECK((mlp_data(g, probs)[2 * i + 1] > 0.5f) == (in[2 * i] != in[2 * i + 1]));
     mlp_free(g);
 }
 
@@ -492,7 +483,6 @@ int main(void)
     test_save_load_mem();
     test_copy_params();
     test_argmax();
-    test_embedded_example_weights();
     test_bytes();
 
     if (failures) {

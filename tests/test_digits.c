@@ -101,8 +101,8 @@ int main(void)
 {
     mlp_graph *g = mlp_new(1);
     digits_net net = digits_build(g, 32);
-    if (mlp_load(g, "demo3ds/romfs/digits.mlp3")) {
-        fprintf(stderr, "cannot load demo3ds/romfs/digits.mlp3\n");
+    if (mlp_load(g, "examples/3ds-digits/romfs/digits.mlp3")) {
+        fprintf(stderr, "cannot load examples/3ds-digits/romfs/digits.mlp3\n");
         return 1;
     }
 

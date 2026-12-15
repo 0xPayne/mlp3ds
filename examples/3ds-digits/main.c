@@ -227,7 +227,6 @@ static void stop_training(void)
     say("Stopped after %d epochs. Weights saved.", a.epoch);
 }
 
-/* Train until this frame's time is used up. */
 static void curve_add(loss_curve *c, float loss)
 {
     c->sum += loss;
@@ -244,6 +243,7 @@ static void curve_add(loss_curve *c, float loss)
     }
 }
 
+/* Train until this frame's time is used up. */
 static void train_frame(void)
 {
     u64 start = svcGetSystemTick();
@@ -375,14 +375,13 @@ static void text(float x, float y, float size, u32 color, u32 flags, const char 
 
 static void draw_guess(void)
 {
-    int best = a.best;
     if (a.n_pts == 0) {
         text(100, 70, 1.0f, DIM, C2D_AlignCenter, "Draw a digit");
         text(100, 100, 0.6f, DIM, C2D_AlignCenter, "on the touchscreen");
         return;
     }
-    text(100, 30, 4.0f, BEST, C2D_AlignCenter, "%d", best);
-    text(100, 160, 0.8f, TEXT, C2D_AlignCenter, "%.0f%% sure", 100 * a.probs[best]);
+    text(100, 30, 4.0f, BEST, C2D_AlignCenter, "%d", a.best);
+    text(100, 160, 0.8f, TEXT, C2D_AlignCenter, "%.0f%% sure", 100 * a.probs[a.best]);
 }
 
 static void draw_training(void)
@@ -415,13 +414,12 @@ static void draw_top(void)
     else
         draw_guess();
 
-    int best = a.best;
     for (int d = 0; d < DIGITS_CLASSES; d++) {
         float y = 10 + d * 17;
         text(206, y - 2, 0.5f, TEXT, 0, "%d", d);
         C2D_DrawRectSolid(220, y, 0.5f, 90, 11, PANEL);
         C2D_DrawRectSolid(220, y, 0.5f, 90 * a.probs[d], 11,
-                          a.n_pts && d == best ? BEST : ACCENT);
+                          a.n_pts && d == a.best ? BEST : ACCENT);
     }
 
     const float px = 318, py = 10, cell = 2.8f;

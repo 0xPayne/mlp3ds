@@ -103,7 +103,7 @@ int gesture_ready(const gesture_example *ex, int count)
     for (int i = 0; i < count; i++)
         seen[ex[i].label]++;
     for (int c = 0; c < GESTURE_CLASSES; c++)
-        if (seen[c] < 2)
+        if (seen[c] < GESTURE_MIN_EXAMPLES)
             return 0;
     return 1;
 }

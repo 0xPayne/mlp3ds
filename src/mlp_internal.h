@@ -34,14 +34,14 @@ typedef struct {
     int    rows, cap;   /* live rows, allocated rows */
     int    cols;
     float *val;
-    float *grad;        /* NULL for inputs */
+    float *grad;        /* NULL for inputs and in an inference build */
     float *m, *v;       /* optimizer state, params only */
 } mlp_node;
 
 struct mlp_graph {
     mlp_node   *nodes;
     int         n, cap;
-    int         step;
+    int         step;   /* Adam steps taken, for its bias correction */
     uint32_t    rng;
     const char *err;
 };

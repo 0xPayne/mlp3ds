@@ -16,11 +16,11 @@
 #define PINK   C2D_Color32(0xf5, 0xc2, 0xe7, 0xff)
 #define BODY   C2D_Color32(0x58, 0x5b, 0x70, 0xff)
 #define SCREEN C2D_Color32(0x18, 0x18, 0x25, 0xff)
+#define MATCH  C2D_Color32(0x5c, 0x7a, 0x62, 0xff)
 
 #define PI     3.14159265f
 #define CARD_W 124
 #define CARD_H 160
-
 
 static C2D_TextBuf text_buf;
 
@@ -202,7 +202,7 @@ static void card(const ui_state *s, int g)
         outline(x, y, CARD_W, CARD_H, 2, lit);
 
     frame f = pose(g, cx, cy, s->seconds);
-    console(&f, matched ? C2D_Color32(0x5c, 0x7a, 0x62, 0xff) : BODY, lit);
+    console(&f, matched ? MATCH : BODY, lit);
     if (g == 0)
         away(cx, cy - 34, cy - 54, lit);
     else if (g == 1)
@@ -324,7 +324,8 @@ void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
         text(308, by - 18, 0.45f, DIM, C2D_AlignRight, "step %d of %d   loss %.3f",
              s->step, s->steps, s->loss);
     } else {
-        text(12, by - 18, 0.45f, DIM, 0, "Learning starts at 2 examples of each");
+        text(12, by - 18, 0.45f, DIM, 0, "Learning starts at %d examples of each",
+             GESTURE_MIN_EXAMPLES);
     }
     C2D_DrawRectSolid(x0, by, 0.5f, w, 6, PANEL);
     if (s->ready && s->steps)

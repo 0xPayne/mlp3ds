@@ -6,10 +6,10 @@ SAN     := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 LIB     := $(wildcard src/*.c)
 HDR     := include/mlp3ds.h src/mlp_internal.h
+DIGITS  := examples/3ds-digits/digits.c examples/3ds-digits/digits.h
+GESTURE := examples/3ds-gesture/gesture.c examples/3ds-gesture/gesture.h
 
-.PHONY: all test test-export lib-3ds install-3ds dist-3ds size-3ds clean
-
-DIGITS  := tools/digits.c tools/digits.h
+.PHONY: all test test-export lib-3ds install-3ds dist-3ds size-3ds release-3ds clean
 
 all: build/test build/test_infer build/test_gesture build/test_digits build/train_mnist build/xor build/test_cxx
 
@@ -21,15 +21,13 @@ build/test_infer: tests/test_infer.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) -DMLP3DS_NO_TRAINING tests/test_infer.c $(LIB) -o $@ -lm
 
-GESTURE := examples/3ds-gesture/gesture.c examples/3ds-gesture/gesture.h
-
 build/test_gesture: tests/test_gesture.c $(GESTURE) $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) -Iexamples/3ds-gesture tests/test_gesture.c examples/3ds-gesture/gesture.c $(LIB) -o $@ -lm
 
 build/test_digits: tests/test_digits.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
-	$(CC) $(FLAGS) $(SAN) -Itools tests/test_digits.c tools/digits.c $(LIB) -o $@ -lm
+	$(CC) $(FLAGS) $(SAN) -Iexamples/3ds-digits tests/test_digits.c examples/3ds-digits/digits.c $(LIB) -o $@ -lm
 
 build/xor: examples/xor.c $(LIB) $(HDR)
 	@mkdir -p build
@@ -39,23 +37,23 @@ build/xor: examples/xor.c $(LIB) $(HDR)
 build/test_cxx: tests/test_cxx.cpp $(LIB) $(HDR)
 	@mkdir -p build/c
 	cd build/c && $(CC) $(FLAGS:-Iinclude=-I../../include) -c $(addprefix ../../,$(LIB))
-	$(CXX) -Wall -Wextra -Iinclude tests/test_cxx.cpp build/c/*.o -o $@ -lm
+	$(CXX) -Wall -Wextra -Wpedantic $(CFLAGS) -Iinclude tests/test_cxx.cpp build/c/*.o -o $@ -lm
 
 build/test_export: tests/test_export.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) -DMLP3DS_NO_TRAINING tests/test_export.c $(LIB) -o $@ -lm
 
-build/%: tools/%.c $(DIGITS) $(LIB) $(HDR)
+build/train_mnist: examples/3ds-digits/train_mnist.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
-	$(CC) $(FLAGS) $< tools/digits.c $(LIB) -o $@ -lm
+	$(CC) $(FLAGS) $< examples/3ds-digits/digits.c $(LIB) -o $@ -lm
 
-# The README's example must be examples/xor.c, and it must learn XOR:
-# p is above 0.5 exactly when the two inputs differ.
 # Functions an inference build must leave out.
 TRAINING_CODE := mlp_backward mlp_sgd mlp_adam mlp_grad matmul_backward \
 	add_bias_backward activation_backward softmax_backward \
 	softmax_xent_backward relu_df leaky_relu_df sigmoid_df tanh_df
 
+# The README's example must be examples/xor.c, and it must learn XOR:
+# p is above 0.5 exactly when the two inputs differ.
 test: all
 	./build/test
 	./build/test_infer
@@ -98,6 +96,15 @@ install-3ds: lib-3ds
 
 dist-3ds: lib-3ds
 	tar -czf build/mlp3ds-3ds.tar.gz -C $(PORTLIB) include lib
+
+# The 3DS apps and the portlib, in build/release for CI and releases. The
+# digit app needs tools/fetch_mnist.sh first.
+release-3ds: dist-3ds
+	$(MAKE) -C examples/3ds-digits
+	$(MAKE) -C examples/3ds-gesture
+	mkdir -p build/release
+	cp examples/3ds-digits/mlp3ds.3dsx examples/3ds-gesture/mlp3ds-gesture.3dsx \
+		build/mlp3ds-3ds.tar.gz build/release/
 
 size-3ds: lib-3ds
 	$(ARM)-size -t $(PORTLIB)/lib/libmlp3ds.a | tail -1

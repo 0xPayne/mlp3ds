@@ -1,7 +1,8 @@
 /*
- * Every op lives here: its builder checks shapes, its forward fills val,
- * and its backward adds into the grads of its inputs. Backward always adds,
- * because a node may feed more than one consumer.
+ * Every op that computes lives here (inputs and params are in mlp_graph.c):
+ * its builder checks shapes, its forward fills val, and its backward adds
+ * into the grads of its inputs. Backward always adds, because a node may
+ * feed more than one consumer.
  *
  * Tensors are row-major, one sample per row.
  */
@@ -160,6 +161,7 @@ static const struct {
     [OP_TANH]       = { tanhf, TRAINING_ONLY(tanh_df) },
 };
 
+/* A node shaped like x, for an op applied to each number or each row */
 static int activation(mlp_graph *g, mlp_op op, int x)
 {
     if (!check_inputs(g, x, -1))
@@ -192,13 +194,19 @@ static void activation_backward(mlp_graph *g, mlp_node *y)
 
 /* softmax over each row */
 
-/* log(sum(exp(x))), shifted by the max so exp cannot overflow */
-static float log_sum_exp(const float *x, int n)
+static float row_max(const float *x, int n)
 {
-    float max = x[0], sum = 0.0f;
+    float max = x[0];
     for (int j = 1; j < n; j++)
         if (x[j] > max)
             max = x[j];
+    return max;
+}
+
+/* log(sum(exp(x))), shifted by the max so exp cannot overflow */
+static float log_sum_exp(const float *x, int n)
+{
+    float max = row_max(x, n), sum = 0.0f;
     for (int j = 0; j < n; j++)
         sum += expf(x[j] - max);
     return logf(sum) + max;
@@ -206,10 +214,7 @@ static float log_sum_exp(const float *x, int n)
 
 static void softmax_row(const float *x, float *p, int n)
 {
-    float max = x[0], sum = 0.0f;
-    for (int j = 1; j < n; j++)
-        if (x[j] > max)
-            max = x[j];
+    float max = row_max(x, n), sum = 0.0f;
     for (int j = 0; j < n; j++)
         sum += p[j] = expf(x[j] - max);
     for (int j = 0; j < n; j++)
@@ -218,9 +223,7 @@ static void softmax_row(const float *x, float *p, int n)
 
 int mlp_softmax(mlp_graph *g, int x)
 {
-    if (!check_inputs(g, x, -1))
-        return -1;
-    return mlp__push(g, OP_SOFTMAX, x, -1, NODE(x)->cap, NODE(x)->cols);
+    return activation(g, OP_SOFTMAX, x);
 }
 
 static void softmax_forward(mlp_graph *g, mlp_node *y)

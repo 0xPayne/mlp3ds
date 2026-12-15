@@ -3,7 +3,6 @@
 ifeq ($(strip $(DEVKITARM)),)
 $(error Set DEVKITARM, for example export DEVKITARM=/opt/devkitpro/devkitARM)
 endif
-
 include $(DEVKITARM)/3ds_rules
 
 TARGET  := mlp3ds-gesture
