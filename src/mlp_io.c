@@ -10,16 +10,21 @@
 #include "mlp_internal.h"
 
 #define VERSION 1u
+#define HEADER  12
 
-static int write_u32(FILE *f, uint32_t x)
+/* memcpy, because embedded data need not be 4-byte aligned */
+static void put_u32(unsigned char **p, uint32_t x)
 {
-    return fwrite(&x, sizeof x, 1, f) == 1;
+    memcpy(*p, &x, sizeof x);
+    *p += sizeof x;
 }
 
-static int read_u32(FILE *f, uint32_t want)
+static uint32_t get_u32(const unsigned char **p)
 {
     uint32_t x;
-    return fread(&x, sizeof x, 1, f) == 1 && x == want;
+    memcpy(&x, *p, sizeof x);
+    *p += sizeof x;
+    return x;
 }
 
 static uint32_t param_count(const mlp_graph *g)
@@ -30,70 +35,101 @@ static uint32_t param_count(const mlp_graph *g)
     return count;
 }
 
-int mlp_save(const mlp_graph *g, const char *path)
+size_t mlp_save_size(const mlp_graph *g)
 {
     if (g->err)
-        return -1;
-    FILE *f = fopen(path, "wb");
-    if (!f)
-        return -1;
-
-    int ok = fwrite("MLP3", 4, 1, f) == 1
-          && write_u32(f, VERSION)
-          && write_u32(f, param_count(g));
-    for (int i = 0; ok && i < g->n; i++) {
-        const mlp_node *n = &g->nodes[i];
-        if (n->op != OP_PARAM)
-            continue;
-        size_t size = (size_t)n->rows * n->cols;
-        ok = write_u32(f, n->rows) && write_u32(f, n->cols)
-          && fwrite(n->val, sizeof(float), size, f) == size;
-    }
-    return fclose(f) == 0 && ok ? 0 : -1;
-}
-
-/* Reads the whole file before touching the graph, so a bad file changes nothing. */
-int mlp_load(mlp_graph *g, const char *path)
-{
-    if (g->err)
-        return -1;
-    size_t total = 0;
+        return 0;
+    size_t size = HEADER;
     for (int i = 0; i < g->n; i++)
         if (g->nodes[i].op == OP_PARAM)
-            total += (size_t)g->nodes[i].rows * g->nodes[i].cols;
+            size += 8 + (size_t)g->nodes[i].rows * g->nodes[i].cols * sizeof(float);
+    return size;
+}
 
-    FILE *f = fopen(path, "rb");
-    float *buf = malloc(total * sizeof(float));
-    char magic[4];
-    int ok = f && buf
-          && fread(magic, 4, 1, f) == 1 && memcmp(magic, "MLP3", 4) == 0
-          && read_u32(f, VERSION)
-          && read_u32(f, param_count(g));
-
-    float *dst = buf;
-    for (int i = 0; ok && i < g->n; i++) {
+int mlp_save_mem(const mlp_graph *g, void *buf, size_t size)
+{
+    size_t need = mlp_save_size(g);
+    if (!need || size < need)
+        return -1;
+    unsigned char *p = buf;
+    memcpy(p, "MLP3", 4);
+    p += 4;
+    put_u32(&p, VERSION);
+    put_u32(&p, param_count(g));
+    for (int i = 0; i < g->n; i++) {
         const mlp_node *n = &g->nodes[i];
         if (n->op != OP_PARAM)
             continue;
-        size_t size = (size_t)n->rows * n->cols;
-        ok = read_u32(f, n->rows) && read_u32(f, n->cols)
-          && fread(dst, sizeof(float), size, f) == size;
-        dst += size;
+        size_t bytes = (size_t)n->rows * n->cols * sizeof(float);
+        put_u32(&p, n->rows);
+        put_u32(&p, n->cols);
+        memcpy(p, n->val, bytes);
+        p += bytes;
+    }
+    return 0;
+}
+
+/* Checks every header and shape before touching the graph, so bad data
+ * changes nothing. The size must match exactly, so every read is in bounds. */
+int mlp_load_mem(mlp_graph *g, const void *data, size_t size)
+{
+    size_t need = mlp_save_size(g);
+    if (!need || size != need)
+        return -1;
+    const unsigned char *p = data;
+    if (memcmp(p, "MLP3", 4) != 0)
+        return -1;
+    p += 4;
+    if (get_u32(&p) != VERSION || get_u32(&p) != param_count(g))
+        return -1;
+    for (int i = 0; i < g->n; i++) {
+        const mlp_node *n = &g->nodes[i];
+        if (n->op != OP_PARAM)
+            continue;
+        if (get_u32(&p) != (uint32_t)n->rows || get_u32(&p) != (uint32_t)n->cols)
+            return -1;
+        p += (size_t)n->rows * n->cols * sizeof(float);
     }
 
-    if (ok) {
-        const float *src = buf;
-        for (int i = 0; i < g->n; i++) {
-            mlp_node *n = &g->nodes[i];
-            if (n->op != OP_PARAM)
-                continue;
-            size_t size = (size_t)n->rows * n->cols;
-            memcpy(n->val, src, size * sizeof(float));
-            src += size;
-        }
+    p = (const unsigned char *)data + HEADER;
+    for (int i = 0; i < g->n; i++) {
+        mlp_node *n = &g->nodes[i];
+        if (n->op != OP_PARAM)
+            continue;
+        size_t bytes = (size_t)n->rows * n->cols * sizeof(float);
+        memcpy(n->val, p + 8, bytes);
+        p += 8 + bytes;
     }
+    return 0;
+}
+
+int mlp_save(const mlp_graph *g, const char *path)
+{
+    size_t size = mlp_save_size(g);
+    unsigned char *buf = size ? malloc(size) : NULL;
+    if (!buf)
+        return -1;
+    mlp_save_mem(g, buf, size);
+    FILE *f = fopen(path, "wb");
+    int ok = f && fwrite(buf, 1, size, f) == size;
+    if (f && fclose(f) != 0)
+        ok = 0;
     free(buf);
+    return ok ? 0 : -1;
+}
+
+/* Reads one byte past the expected size, so a longer file fails too. */
+int mlp_load(mlp_graph *g, const char *path)
+{
+    size_t size = mlp_save_size(g);
+    unsigned char *buf = size ? malloc(size + 1) : NULL;
+    if (!buf)
+        return -1;
+    FILE *f = fopen(path, "rb");
+    size_t got = f ? fread(buf, 1, size + 1, f) : 0;
     if (f)
         fclose(f);
+    int ok = f && mlp_load_mem(g, buf, got) == 0;
+    free(buf);
     return ok ? 0 : -1;
 }

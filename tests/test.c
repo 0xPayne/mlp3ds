@@ -126,6 +126,7 @@ static void test_errors_stick(void)
     mlp_sgd(g, 0.1f, 0.9f);
     CHECK(mlp_data(g, a)[0] == before);
     CHECK(mlp_save(g, "build/failed.mlp3") == -1);
+    CHECK(mlp_save_size(g) == 0);
     mlp_free(g);
 }
 
@@ -290,7 +291,12 @@ static void test_save_load(void)
     CHECK(mlp_data(other, 1)[0] == before);
     CHECK(mlp_load(b, "build/missing.mlp3") == -1);
 
-    FILE *f = fopen(path, "r+b");
+    FILE *f = fopen(path, "ab");
+    fputc(0, f);
+    fclose(f);
+    CHECK(mlp_load(b, path) == -1);   /* one byte too long */
+
+    f = fopen(path, "r+b");
     fputc('X', f);
     fclose(f);
     CHECK(mlp_load(b, path) == -1);
@@ -298,6 +304,70 @@ static void test_save_load(void)
     mlp_free(a);
     mlp_free(b);
     mlp_free(other);
+}
+
+static void test_save_load_mem(void)
+{
+    const char *path = "build/test_mem.mlp3";
+    mlp_graph *a = mlp_new(5), *b = mlp_new(6), *other = mlp_new(5);
+    mlp_dense(a, mlp_dense(a, mlp_input(a, 1, 3), 4), 2);
+    mlp_dense(b, mlp_dense(b, mlp_input(b, 1, 3), 4), 2);
+    mlp_dense(other, mlp_input(other, 1, 3), 5);
+
+    /* header, then rows, cols and floats for 3x4, 1x4, 4x2 and 1x2 */
+    size_t size = mlp_save_size(a);
+    CHECK(size == 12 + 4 * 8 + (12 + 4 + 8 + 2) * sizeof(float));
+    unsigned char buf[256], file[256];
+    CHECK(size <= sizeof buf - 1);
+    CHECK(mlp_save_mem(a, buf, size - 1) == -1);
+    CHECK(mlp_save_mem(a, buf, size) == 0);
+
+    /* The file holds the same bytes. */
+    CHECK(mlp_save(a, path) == 0);
+    FILE *f = fopen(path, "rb");
+    CHECK(f && fread(file, 1, sizeof file, f) == size);
+    if (f)
+        fclose(f);
+    CHECK(memcmp(buf, file, size) == 0);
+    remove(path);
+
+    /* Loads at any alignment, and only with the exact size. */
+    memmove(buf + 1, buf, size);
+    CHECK(mlp_load_mem(b, buf + 1, size - 1) == -1);
+    CHECK(mlp_load_mem(b, buf + 1, size + 1) == -1);
+    CHECK(mlp_load_mem(b, buf + 1, size) == 0);
+    CHECK(mlp_save_mem(b, file, size) == 0);
+    CHECK(memcmp(file, buf + 1, size) == 0);
+
+    /* A different graph, or a changed shape, leaves the graph unchanged. */
+    float before = mlp_data(other, 1)[0];
+    CHECK(mlp_load_mem(other, buf + 1, size) == -1);
+    CHECK(mlp_load_mem(other, buf + 1, mlp_save_size(other)) == -1);
+    CHECK(mlp_data(other, 1)[0] == before);
+    buf[1 + 12] = 7;   /* first param's rows */
+    before = mlp_data(b, 1)[0];
+    mlp_data(b, 1)[0] = before + 1;
+    CHECK(mlp_load_mem(b, buf + 1, size) == -1);
+    CHECK(mlp_data(b, 1)[0] == before + 1);
+
+    mlp_free(a);
+    mlp_free(b);
+    mlp_free(other);
+}
+
+/* The weights built into examples/3ds-embedded fit its graph and know XOR. */
+static void test_embedded_example_weights(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 4, 2);
+    int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2));
+    CHECK(mlp_load(g, "examples/3ds-embedded/data/xor.bin") == 0);
+    const float in[] = { 0, 0,  0, 1,  1, 0,  1, 1 };
+    memcpy(mlp_data(g, x), in, sizeof in);
+    mlp_forward(g, probs);
+    for (int i = 0; i < 4; i++)
+        CHECK((mlp_data(g, probs)[2 * i + 1] > 0.5f) == (in[2 * i] != in[2 * i + 1]));
+    mlp_free(g);
 }
 
 /* Every activation can carry a hidden layer that learns XOR. */
@@ -346,6 +416,8 @@ int main(void)
     test_learns_xor();
     test_adam_learns_xor();
     test_save_load();
+    test_save_load_mem();
+    test_embedded_example_weights();
 
     if (failures) {
         fprintf(stderr, "%d check(s) failed\n", failures);
