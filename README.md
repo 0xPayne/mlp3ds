@@ -91,6 +91,14 @@ mlp_load_mem(g, net_bin, net_bin_size);
 
 [`examples/3ds-embedded/main.c`](examples/3ds-embedded/main.c) does this with the XOR weights from `examples/xor.c`, and CI builds it the same way. `mlp_save_mem` writes the weights to a buffer, for a save data archive or to copy them into another graph.
 
+If the program only runs a network and never trains it, add a line under the template's other `CFLAGS` lines:
+
+```make
+CFLAGS	+=	-DMLP3DS_NO_TRAINING
+```
+
+Graphs then keep no gradients and no optimizer state. The demo's 784-128-10 network reading one drawing takes 413 KB instead of 1.64 MB, as `mlp_bytes` reports. The library's code shrinks from 8.6 KB to 6.0 KB. `mlp_backward`, `mlp_sgd`, `mlp_adam` and `mlp_grad` are left out, so calling one fails to build. CI builds `examples/3ds-embedded` this way.
+
 The header works from C++ as well as C. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
 ## Training on a PC
@@ -135,7 +143,7 @@ Starting weights come from a xorshift generator seeded by `mlp_new`, so the same
 
 ## API
 
-All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds the version as a string, and `MLP3DS_VERSION_MAJOR`, `_MINOR` and `_PATCH` hold it as numbers.
+All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds the version as a string, and `MLP3DS_VERSION_MAJOR`, `_MINOR` and `_PATCH` hold it as numbers. `mlp_backward`, `mlp_sgd`, `mlp_adam` and `mlp_grad` are left out of an inference build.
 
 | Function | What it does |
 |---|---|
@@ -161,6 +169,7 @@ All of it is in [`include/mlp3ds.h`](include/mlp3ds.h). `MLP3DS_VERSION` holds t
 | `mlp_save_mem(g, buf, size)`, `mlp_load_mem(g, data, size)` | The same, to and from memory |
 | `mlp_save_size(g)` | The bytes a save takes |
 | `mlp_data(g, node)`, `mlp_grad(g, node)` | Pointers to a node's values and gradients |
+| `mlp_bytes(g)` | The memory the graph holds |
 | `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's live rows and columns |
 
 Weight files start with `MLP3` and a version number, then the param count. Each param follows as rows, cols and float32 data, in the machine's byte order. x86, ARM and the 3DS are all little-endian, so a file saved on one loads on the others. Loading checks every shape against the graph before it changes any weight.
