@@ -7,7 +7,7 @@ SAN     := -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 LIB     := $(wildcard src/*.c)
 HDR     := include/mlp3ds.h src/mlp_internal.h
 
-.PHONY: all test clean
+.PHONY: all test test-export clean
 
 DIGITS  := tools/digits.c tools/digits.h
 
@@ -31,6 +31,10 @@ build/test_cxx: tests/test_cxx.cpp $(LIB) $(HDR)
 	cd build/c && $(CC) $(FLAGS:-Iinclude=-I../../include) -c $(addprefix ../../,$(LIB))
 	$(CXX) -Wall -Wextra -Iinclude tests/test_cxx.cpp build/c/*.o -o $@ -lm
 
+build/test_export: tests/test_export.c $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) tests/test_export.c $(LIB) -o $@ -lm
+
 build/%: tools/%.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $< tools/digits.c $(LIB) -o $@ -lm
@@ -45,6 +49,12 @@ test: all
 		| diff - examples/xor.c
 	cd build && ./xor | tee xor.out
 	awk '{ if (($$1 != $$3) != ($$NF > 0.5)) bad = 1 } END { exit bad }' build/xor.out
+
+# Needs Python with numpy, torch and keras.
+PYTHON  ?= python3
+
+test-export: build/test_export
+	$(PYTHON) tests/test_export.py
 
 clean:
 	rm -rf build

@@ -83,6 +83,34 @@ The template already links `-lm`, and there is nothing to configure. Every libra
 
 The header works from C++ as well as C. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
+## Training on a PC
+
+Most networks are easier to train on a PC. [`tools/export_mlp3.py`](tools/export_mlp3.py) writes a PyTorch `nn.Sequential` as a weight file the 3DS can load. It needs numpy.
+
+```python
+import sys
+sys.path.insert(0, "path/to/mlp3ds/tools")
+from export_mlp3 import export
+
+model = nn.Sequential(nn.Linear(784, 128), nn.ReLU(), nn.Linear(128, 10))
+# ... train it ...
+export(model, "net.mlp3")
+```
+
+The weight file holds only the weights, so the 3DS program must build the same graph. `export` prints the C that does:
+
+```c
+int x = mlp_input(g, 1, 784);
+int h1 = mlp_relu(g, mlp_dense(g, x, 128));
+int out = mlp_dense(g, h1, 10);
+```
+
+Then `mlp_load(g, "net.mlp3")` fills in the weights. Change the `1` in `mlp_input` to the number of samples you want to run at once.
+
+It exports `Linear`, `ReLU`, `LeakyReLU` with the default slope, `Sigmoid`, `Tanh` and `Softmax(dim=1)`, and skips `Dropout`, `Identity` and `Flatten`. Any other layer stops the export with an error that names it. For other libraries, pass the weight matrices to `write_mlp3(path, params)` in build order: each dense layer's weights as inputs x units, then its bias as 1 x units. The comment at the top of the file shows this for Keras. `write_mlp3` doesn't print C, so write the matching graph yourself.
+
+`make test-export` exports a PyTorch model and a Keras model, loads each in C and checks that C gives the same outputs. It needs numpy, torch and keras.
+
 ## How it works
 
 You build the network once, then run it as many times as you like. Each builder, such as `mlp_relu`, adds a node to the graph and returns its id as an `int`. `mlp_dense` adds four nodes (weights, bias, matmul and add) and returns the add. A node can only read nodes built before it, so the build order is also the run order. `mlp_forward(g, node)` runs every node up to `node` in build order. `mlp_backward(g, loss)` runs them in reverse and fills in every gradient.
