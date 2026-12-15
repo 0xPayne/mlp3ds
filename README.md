@@ -10,7 +10,7 @@ You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs
   <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and reading them">
   <img src="media/training.gif" width="400" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
 </p>
-<p align="center"><em>The demo on an Old 3DS. On the left it reads digits drawn on the touchscreen. On the right it trains a fresh network on 55,000 MNIST digits (sped up 50 times).</em></p>
+<p align="center"><em>The demo on an Old 3DS. On the left it reads digits drawn on the touchscreen. On the right it trains a fresh network on 55,000 MNIST digits for four epochs, 13 minutes sped up 50 times.</em></p>
 
 ## Example
 
@@ -118,10 +118,10 @@ Measured on an Old 3DS (268 MHz ARM11, no NEON), with the demo's 784-128-10 netw
 
 | | |
 |---|---|
-| Read one digit | 1.95 ms |
-| Forward and backward, batch of 32 | 131 ms |
-| Training with Adam | 152 digits/s |
-| Test accuracy after one epoch on the console | 95.9% |
+| Read one digit | 1.23 ms |
+| Training step on a batch of 32 | 112 ms (forward 27, backward 32, Adam 53) |
+| Training in the app, drawing included | about 270 digits/s |
+| Test accuracy trained on the console | 94.6% after 1 epoch, 97.4% after 4 |
 
 The app loaded 55,000 of MNIST's 60,000 training digits into the memory left over. On a PC the same network reaches 97.8% after 5 epochs.
 
