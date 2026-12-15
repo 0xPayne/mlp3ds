@@ -12,7 +12,7 @@ You can use it in any 3DS homebrew program, or anywhere else a C99 compiler runs
   <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and reading them">
   <img src="media/training.gif" width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
 </p>
-<p align="center"><em>The demo on an Old 3DS. On the left it reads digits drawn on the touchscreen. On the right it trains a fresh network on 55,000 MNIST digits for four epochs, 13 minutes sped up 50 times.</em></p>
+<p align="center"><em>The demo on an Old 3DS. On the left it reads digits drawn on the touchscreen. On the right it trains a fresh network on 55,000 MNIST digits, 13 minutes sped up 50 times.</em></p>
 
 ## Example
 
