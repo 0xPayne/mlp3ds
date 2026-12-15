@@ -4,6 +4,8 @@
 
 void mlp_sgd(mlp_graph *g, float lr, float momentum)
 {
+    if (g->err)
+        return;
     for (int i = 0; i < g->n; i++) {
         mlp_node *n = &g->nodes[i];
         if (n->op != OP_PARAM)
@@ -23,6 +25,8 @@ void mlp_sgd(mlp_graph *g, float lr, float momentum)
 void mlp_adam(mlp_graph *g, float lr)
 {
     const float b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
+    if (g->err)
+        return;
     g->step++;
     float c1 = 1.0f - powf(b1, (float)g->step);
     float c2 = sqrtf(1.0f - powf(b2, (float)g->step));

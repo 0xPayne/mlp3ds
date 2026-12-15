@@ -3,17 +3,22 @@
 
 #include "internal.h"
 
+/* What mlp_new returns when it cannot allocate: a graph that has already
+ * failed, so the caller finds out from mlp_error like any other failure. */
+static mlp_graph out_of_memory = { .err = "out of memory" };
+
 mlp_graph *mlp_new(uint32_t seed)
 {
     mlp_graph *g = calloc(1, sizeof *g);
-    if (g)
-        g->rng = seed ? seed : 1;
+    if (!g)
+        return &out_of_memory;
+    g->rng = seed ? seed : 1;
     return g;
 }
 
 void mlp_free(mlp_graph *g)
 {
-    if (!g)
+    if (!g || g == &out_of_memory)
         return;
     for (int i = 0; i < g->n; i++) {
         mlp_node *n = &g->nodes[i];

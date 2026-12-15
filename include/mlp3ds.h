@@ -4,8 +4,9 @@
  * Build a graph once. Every builder returns a node id, and node ids are
  * created in evaluation order. Nothing allocates after the graph is built.
  *
- * Builders return -1 once the graph has failed. Check mlp_error() after
- * building instead of checking every call.
+ * Builders return -1 once the graph has failed, and every later call does
+ * nothing. Check mlp_error() after building instead of checking every call.
+ * mlp_new never returns NULL: if it cannot allocate, mlp_error() says so.
  */
 #ifndef MLP3DS_H
 #define MLP3DS_H
