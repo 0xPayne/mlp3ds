@@ -45,7 +45,7 @@ static int classify(mlp_graph *g, digits_net net, const drawing *d)
     mlp_set_batch(g, 1);
     digits_rasterize(d->pts, d->n, mlp_data(g, net.x));
     mlp_forward(g, net.probs);
-    return digits_argmax(mlp_data(g, net.probs));
+    return mlp_argmax(g, net.probs, 0);
 }
 
 /*

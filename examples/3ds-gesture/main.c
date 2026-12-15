@@ -3,12 +3,11 @@
  *
  * A training thread runs at a lower priority than the main loop, so it uses
  * the time the main loop spends waiting for the screen and never delays a
- * frame. It trains its own graph and hands the weights to the main loop's
- * graph through mlp_save_mem and mlp_load_mem.
+ * frame. It trains its own graph and copies the weights into the main
+ * loop's graph with mlp_copy_params.
  */
 #include <3ds.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "gesture.h"
@@ -17,18 +16,20 @@
 #define ROUND_STEPS  300   /* Adam steps after each new example */
 #define BATCH        16
 
+/* The training thread owns train. The main loop plays with infer, which the
+ * training thread writes into, so both use it under the lock. */
+static gesture_net train, infer;
+
 /* Shared between the main loop and the training thread. The lock guards
- * the examples and the weights. */
+ * the examples and infer. */
 static struct {
     LightLock       lock;
     LightEvent      wake;
     gesture_example examples[EXAMPLES_MAX];
     int             count;
+    int             trained;      /* infer has weights */
     volatile int    generation;   /* bumped by each new example */
     volatile int    quit;
-    unsigned char  *weights;
-    size_t          weights_size;
-    int             fresh;        /* weights the main loop has not loaded */
     volatile int    step;         /* progress of the current round */
     volatile float  loss;
 } shared;
@@ -36,11 +37,11 @@ static struct {
 /* The training thread's own copy, so it holds the lock only to copy. */
 static gesture_example local[EXAMPLES_MAX];
 
-static void publish(gesture_net *net, int step, float loss)
+static void publish(int step, float loss)
 {
     LightLock_Lock(&shared.lock);
-    mlp_save_mem(net->g, shared.weights, shared.weights_size);
-    shared.fresh = 1;
+    mlp_copy_params(infer.g, train.g);
+    shared.trained = 1;
     shared.step = step;
     shared.loss = loss;
     LightLock_Unlock(&shared.lock);
@@ -48,7 +49,7 @@ static void publish(gesture_net *net, int step, float loss)
 
 static void train_thread(void *arg)
 {
-    gesture_net *net = arg;
+    (void)arg;
     uint32_t rng = 12345;
     for (;;) {
         LightEvent_Wait(&shared.wake);
@@ -67,9 +68,9 @@ static void train_thread(void *arg)
         for (int step = 1; step <= ROUND_STEPS; step++) {
             if (shared.quit || shared.generation != generation)
                 break;
-            loss = gesture_train_step(net, local, count, &rng);
+            loss = gesture_train_step(&train, local, count, &rng);
             if (step % 25 == 0)
-                publish(net, step, loss);
+                publish(step, loss);
         }
     }
 }
@@ -90,20 +91,16 @@ static void read_gyro(gesture_example *rec)
 }
 
 /* Runs until START. Returns NULL, or what went wrong. */
-static const char *run(gesture_net *train, gesture_net *infer)
+static const char *run(void)
 {
-    if (gesture_net_build(train, BATCH, 1) || gesture_net_build(infer, 1, 1))
+    if (gesture_net_build(&train, BATCH, 1) || gesture_net_build(&infer, 1, 1))
         return "could not build the networks";
     LightLock_Init(&shared.lock);
     LightEvent_Init(&shared.wake, RESET_ONESHOT);
-    shared.weights_size = mlp_save_size(train->g);
-    shared.weights = malloc(shared.weights_size);
-    if (!shared.weights)
-        return "out of memory";
 
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    Thread worker = threadCreate(train_thread, train, 64 * 1024, prio + 1, -2, false);
+    Thread worker = threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false);
     if (!worker)
         return "could not start the training thread";
 
@@ -113,7 +110,7 @@ static const char *run(gesture_net *train, gesture_net *infer)
 
     static gesture_example rec;
     char result[64] = "";
-    int teaching = 0, recording = 0, trained = 0, frame = 0;
+    int teaching = 0, recording = 0, frame = 0;
     float slowest = 0.0f, slowest_shown = 0.0f;
     u64 last = svcGetSystemTick();
 
@@ -149,14 +146,18 @@ static const char *run(gesture_net *train, gesture_net *infer)
                 }
                 LightLock_Unlock(&shared.lock);
                 LightEvent_Signal(&shared.wake);
-            } else if (!trained) {
-                snprintf(result, sizeof result, "Still learning: try again in a moment.");
             } else {
-                int guess = gesture_classify(infer, &rec, &p);
                 LightLock_Lock(&shared.lock);
-                float d = gesture_strangeness(shared.examples, shared.count, &rec, guess);
+                int trained = shared.trained, guess = 0;
+                float d = 0.0f;
+                if (trained) {
+                    guess = gesture_classify(&infer, &rec, &p);
+                    d = gesture_strangeness(shared.examples, shared.count, &rec, guess);
+                }
                 LightLock_Unlock(&shared.lock);
-                if (d > GESTURE_MAX_STRANGENESS)
+                if (!trained)
+                    snprintf(result, sizeof result, "Still learning: try again in a moment.");
+                else if (d > GESTURE_MAX_STRANGENESS)
                     snprintf(result, sizeof result, "Not one I know (distance %.1f from %d).",
                              d, guess + 1);
                 else
@@ -167,11 +168,6 @@ static const char *run(gesture_net *train, gesture_net *infer)
         }
 
         LightLock_Lock(&shared.lock);
-        if (shared.fresh) {
-            mlp_load_mem(infer->g, shared.weights, shared.weights_size);
-            shared.fresh = 0;
-            trained = 1;
-        }
         int counts[GESTURE_CLASSES] = { 0 };
         for (int i = 0; i < shared.count; i++)
             counts[shared.examples[i].label]++;
@@ -190,7 +186,7 @@ static const char *run(gesture_net *train, gesture_net *infer)
                    c == teaching ? '>' : ' ', c + 1, counts[c]);
         printf("\n");
         if (!ready)
-            printf("Teach each gesture at least twice.\x1b[K\n");
+            printf("Teach each gesture about 5 times.\x1b[K\n");
         else
             printf("Training: step %3d of %d, loss %.3f\x1b[K\n",
                    shared.step, ROUND_STEPS, shared.loss);
@@ -226,8 +222,7 @@ int main(void)
     consoleInit(GFX_TOP, NULL);
     HIDUSER_EnableGyroscope();
 
-    static gesture_net train, infer;
-    const char *err = run(&train, &infer);
+    const char *err = run();
     if (err) {
         printf("%s\n\nPress START to quit.\n", err);
         while (aptMainLoop()) {
@@ -240,7 +235,6 @@ int main(void)
 
     mlp_free(train.g);
     mlp_free(infer.g);
-    free(shared.weights);
     HIDUSER_DisableGyroscope();
     gfxExit();
     return 0;

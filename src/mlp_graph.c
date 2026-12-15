@@ -177,6 +177,19 @@ float *mlp_data(mlp_graph *g, int node)
     return mlp__valid(g, node) ? g->nodes[node].val : NULL;
 }
 
+int mlp_argmax(const mlp_graph *g, int node, int row)
+{
+    if (!mlp__valid(g, node) || row < 0 || row >= g->nodes[node].rows)
+        return -1;
+    const mlp_node *n = &g->nodes[node];
+    const float *v = n->val + (size_t)row * n->cols;
+    int best = 0;
+    for (int j = 1; j < n->cols; j++)
+        if (v[j] > v[best])
+            best = j;
+    return best;
+}
+
 int mlp_rows(const mlp_graph *g, int node)
 {
     return mlp__valid(g, node) ? g->nodes[node].rows : 0;

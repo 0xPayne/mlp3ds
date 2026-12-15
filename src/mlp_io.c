@@ -103,6 +103,34 @@ int mlp_load_mem(mlp_graph *g, const void *data, size_t size)
     return 0;
 }
 
+static int next_param(const mlp_graph *g, int i)
+{
+    while (i < g->n && g->nodes[i].op != OP_PARAM)
+        i++;
+    return i;
+}
+
+/* Checks every shape before copying, so a mismatch changes nothing. */
+int mlp_copy_params(mlp_graph *dst, const mlp_graph *src)
+{
+    if (dst->err || src->err)
+        return -1;
+    if (dst == src)
+        return 0;
+    int i = next_param(dst, 0), j = next_param(src, 0);
+    for (; i < dst->n && j < src->n; i = next_param(dst, i + 1), j = next_param(src, j + 1))
+        if (dst->nodes[i].rows != src->nodes[j].rows || dst->nodes[i].cols != src->nodes[j].cols)
+            return -1;
+    if (i < dst->n || j < src->n)
+        return -1;
+
+    for (i = next_param(dst, 0), j = next_param(src, 0); i < dst->n;
+         i = next_param(dst, i + 1), j = next_param(src, j + 1))
+        memcpy(dst->nodes[i].val, src->nodes[j].val,
+               (size_t)src->nodes[j].rows * src->nodes[j].cols * sizeof(float));
+    return 0;
+}
+
 int mlp_save(const mlp_graph *g, const char *path)
 {
     size_t size = mlp_save_size(g);

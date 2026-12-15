@@ -355,6 +355,60 @@ static void test_save_load_mem(void)
     mlp_free(other);
 }
 
+/* A graph that trains hands its weights to one with another batch size. */
+static void test_copy_params(void)
+{
+    mlp_graph *train = mlp_new(1), *play = mlp_new(2), *other = mlp_new(3);
+    int xt = mlp_input(train, 4, 3), xp = mlp_input(play, 1, 3);
+    mlp_softmax(train, mlp_dense(train, mlp_relu(train, mlp_dense(train, xt, 5)), 2));
+    int pp = mlp_softmax(play, mlp_dense(play, mlp_relu(play, mlp_dense(play, xp, 5)), 2));
+    mlp_dense(other, mlp_dense(other, mlp_input(other, 1, 3), 4), 2);
+    randomize(play, xp);
+
+    unsigned char want[512], got[512];
+    size_t size = mlp_save_size(train);
+    CHECK(size <= sizeof want && size == mlp_save_size(play));
+    CHECK(mlp_copy_params(play, train) == 0);
+    mlp_save_mem(train, want, sizeof want);
+    mlp_save_mem(play, got, sizeof got);
+    CHECK(memcmp(want, got, size) == 0);
+    CHECK(mlp_copy_params(play, play) == 0);
+    mlp_forward(play, pp);
+    CHECK(mlp_argmax(play, pp, 0) >= 0);
+
+    /* Different shapes leave dst unchanged, either way round. */
+    mlp_save_mem(other, want, sizeof want);
+    CHECK(mlp_copy_params(other, train) == -1);
+    CHECK(mlp_copy_params(train, other) == -1);
+    mlp_save_mem(other, got, sizeof got);
+    CHECK(memcmp(want, got, mlp_save_size(other)) == 0);
+
+    mlp_graph *failed = mlp_new(4);
+    mlp_matmul(failed, 5, 5);
+    CHECK(mlp_copy_params(play, failed) == -1);
+    CHECK(mlp_copy_params(failed, play) == -1);
+    mlp_free(failed);
+    mlp_free(train);
+    mlp_free(play);
+    mlp_free(other);
+}
+
+static void test_argmax(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 2, 3);
+    const float v[] = { 0.1f, 0.7f, 0.2f,  -1.0f, -3.0f, -2.0f };
+    memcpy(mlp_data(g, x), v, sizeof v);
+    CHECK(mlp_argmax(g, x, 0) == 1);
+    CHECK(mlp_argmax(g, x, 1) == 0);
+    CHECK(mlp_argmax(g, x, 2) == -1);
+    CHECK(mlp_argmax(g, x, -1) == -1);
+    CHECK(mlp_argmax(g, 7, 0) == -1);
+    mlp_set_batch(g, 1);
+    CHECK(mlp_argmax(g, x, 1) == -1);
+    mlp_free(g);
+}
+
 /* The weights built into examples/3ds-embedded fit its graph and know XOR. */
 static void test_embedded_example_weights(void)
 {
@@ -436,6 +490,8 @@ int main(void)
     test_adam_learns_xor();
     test_save_load();
     test_save_load_mem();
+    test_copy_params();
+    test_argmax();
     test_embedded_example_weights();
     test_bytes();
 

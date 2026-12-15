@@ -139,11 +139,7 @@ int gesture_classify(gesture_net *net, const gesture_example *e, float *p)
 {
     gesture_features(e, 0, e->frames, mlp_data(net->g, net->x));
     mlp_forward(net->g, net->probs);
-    const float *probs = mlp_data(net->g, net->probs);
-    int best = 0;
-    for (int c = 1; c < GESTURE_CLASSES; c++)
-        if (probs[c] > probs[best])
-            best = c;
-    *p = probs[best];
+    int best = mlp_argmax(net->g, net->probs, 0);
+    *p = mlp_data(net->g, net->probs)[best];
     return best;
 }
