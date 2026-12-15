@@ -1,6 +1,16 @@
 ## Install the demo
 
-Put `mlp3ds.3dsx` in `sdmc:/3ds/` and open it from the Homebrew Launcher. To use the library in your own program, see the [README](https://github.com/0xPayne/mlp3ds#adding-it-to-a-3ds-project).
+Put `mlp3ds.3dsx` in `sdmc:/3ds/` and open it from the Homebrew Launcher.
+
+## Use the library
+
+`mlp3ds-3ds.tar.gz` holds the library built for the 3DS. Unpack it into devkitPro's portlibs:
+
+```sh
+tar -xzf mlp3ds-3ds.tar.gz -C $DEVKITPRO/portlibs/3ds
+```
+
+Then link `-lmlp3ds`, or `-lmlp3ds-infer` for a program that only runs networks. The [README](https://github.com/0xPayne/mlp3ds#adding-it-to-a-3ds-project) has the Makefile lines.
 
 ## Credits
 
