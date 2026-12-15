@@ -74,15 +74,18 @@ static void train_thread(void *arg)
     }
 }
 
+/* Raw gyroscope units per degree a second, from the console's calibration. */
+static float raw_per_dps = 14.375f;
+
 static void read_gyro(gesture_example *rec)
 {
     if (rec->frames == GESTURE_FRAMES_MAX)
         return;
     angularRate r;
     hidGyroRead(&r);
-    rec->rate[rec->frames][0] = r.x;
-    rec->rate[rec->frames][1] = r.y;
-    rec->rate[rec->frames][2] = r.z;
+    rec->rate[rec->frames][0] = r.x / raw_per_dps;
+    rec->rate[rec->frames][1] = r.y / raw_per_dps;
+    rec->rate[rec->frames][2] = r.z / raw_per_dps;
     rec->frames++;
 }
 
@@ -104,9 +107,14 @@ static const char *run(gesture_net *train, gesture_net *infer)
     if (!worker)
         return "could not start the training thread";
 
+    float coefficient;
+    if (R_SUCCEEDED(HIDUSER_GetGyroscopeRawToDpsCoefficient(&coefficient)) && coefficient > 0.0f)
+        raw_per_dps = coefficient;
+
     static gesture_example rec;
-    int teaching = 0, recording = 0, trained = 0, guess = -1, frame = 0;
-    float guess_p = 0.0f, slowest = 0.0f, slowest_shown = 0.0f;
+    char result[64] = "";
+    int teaching = 0, recording = 0, trained = 0, frame = 0;
+    float slowest = 0.0f, slowest_shown = 0.0f;
     u64 last = svcGetSystemTick();
 
     while (aptMainLoop()) {
@@ -126,7 +134,13 @@ static const char *run(gesture_net *train, gesture_net *infer)
         if (recording && (held & recording))
             read_gyro(&rec);
         if (recording && (up & recording)) {
-            if (rec.frames >= GESTURE_FRAMES_MIN && recording == KEY_A) {
+            float peak = gesture_peak(&rec), p;
+            if (rec.frames < GESTURE_FRAMES_MIN) {
+                snprintf(result, sizeof result, "Too short: hold the button longer.");
+            } else if (peak < GESTURE_MIN_TURN) {
+                snprintf(result, sizeof result, "Too little turning (%.0f deg/s).", peak);
+            } else if (recording == KEY_A) {
+                snprintf(result, sizeof result, "Taught gesture %d (%.0f deg/s).", teaching + 1, peak);
                 rec.label = teaching;
                 LightLock_Lock(&shared.lock);
                 if (shared.count < EXAMPLES_MAX) {
@@ -135,8 +149,12 @@ static const char *run(gesture_net *train, gesture_net *infer)
                 }
                 LightLock_Unlock(&shared.lock);
                 LightEvent_Signal(&shared.wake);
-            } else if (rec.frames >= GESTURE_FRAMES_MIN && trained) {
-                guess = gesture_classify(infer, &rec, &guess_p);
+            } else if (!trained) {
+                snprintf(result, sizeof result, "Still learning: try again in a moment.");
+            } else {
+                int guess = gesture_classify(infer, &rec, &p);
+                snprintf(result, sizeof result, "That was gesture %d (p %.2f, %.0f deg/s).",
+                         guess + 1, p, peak);
             }
             recording = 0;
         }
@@ -155,8 +173,9 @@ static const char *run(gesture_net *train, gesture_net *infer)
 
         printf("\x1b[1;1Hmlp3ds %s gesture example\n\n", MLP3DS_VERSION);
         printf("Teach: LEFT/RIGHT picks a gesture.\n");
-        printf("  Hold A, move the console, let go.\n");
-        printf("Test: hold B, move it, let go.\n\n");
+        printf("  Hold A, tilt or turn the console, let go.\n");
+        printf("Test: hold B, tilt or turn it, let go.\n");
+        printf("The gyroscope sees turning, not moving.\n\n");
         for (int c = 0; c < GESTURE_CLASSES; c++)
             printf("  %c gesture %d: %2d examples\x1b[K\n",
                    c == teaching ? '>' : ' ', c + 1, counts[c]);
@@ -168,10 +187,8 @@ static const char *run(gesture_net *train, gesture_net *infer)
                    shared.step, ROUND_STEPS, shared.loss);
         if (recording)
             printf("Recording: %3d frames\x1b[K\n", rec.frames);
-        else if (guess >= 0)
-            printf("That was gesture %d (p %.2f)\x1b[K\n", guess + 1, guess_p);
         else
-            printf("\x1b[K\n");
+            printf("%s\x1b[K\n", result);
         printf("\nSlowest frame in the last second: %.1f ms\x1b[K\n", slowest_shown);
         printf("\nSTART quits.\n");
 

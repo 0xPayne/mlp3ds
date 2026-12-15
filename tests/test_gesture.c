@@ -2,7 +2,9 @@
  * Trains the gesture example's network on made-up gyroscope recordings, four
  * of each gesture as a player would teach it, and checks it recognizes new
  * ones. The gestures: a turn around x, a turn around y, and a twist back and
- * forth around z, each at a random size and speed, with drift and noise.
+ * forth around z, each peaking at 100 to 400 degrees a second, at a random
+ * speed, with drift and noise. Moving the console without turning it gives
+ * only the drift and noise, which gesture_peak must tell apart.
  */
 #include <math.h>
 #include <stdio.h>
@@ -26,15 +28,17 @@ static float uniform(float lo, float hi)
 static void record(gesture_example *e, int label)
 {
     const float pi = 3.14159265f;
-    float size = uniform(500, 2000), bias[3];
+    float size = uniform(100, 400), bias[3];
     e->frames = (int)uniform(40, GESTURE_FRAMES_MAX);
     e->label = label;
     for (int c = 0; c < 3; c++)
-        bias[c] = uniform(-50, 50);
+        bias[c] = uniform(-5, 5);
     for (int t = 0; t < e->frames; t++) {
         float s = (float)t / (e->frames - 1);
         for (int c = 0; c < 3; c++)
-            e->rate[t][c] = bias[c] + uniform(-0.1f, 0.1f) * size;
+            e->rate[t][c] = bias[c] + uniform(-0.1f, 0.1f) * (label < 0 ? 100 : size);
+        if (label < 0)
+            continue;   /* moved, not turned: noise of up to 10 deg/s */
         if (label == 2)
             e->rate[t][2] += size * sinf(2 * pi * s);
         else
@@ -72,11 +76,19 @@ int main(void)
         return 1;
     }
 
-    int right = 0;
+    int right = 0, turned = 0, moved = 0;
     for (int i = 0; i < TEST; i++) {
         float p;
         record(&test, i % GESTURE_CLASSES);
         right += gesture_classify(&infer, &test, &p) == test.label;
+        turned += gesture_peak(&test) >= GESTURE_MIN_TURN;
+        record(&test, -1);
+        moved += gesture_peak(&test) < GESTURE_MIN_TURN;
+    }
+    if (turned != TEST || moved != TEST) {
+        fprintf(stderr, "gesture_peak: %d of %d turns and %d of %d moves told apart\n",
+                turned, TEST, moved, TEST);
+        return 1;
     }
     printf("gesture: loss %.3f after %d steps, %d of %d new gestures right\n",
            loss, STEPS, right, TEST);

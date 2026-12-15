@@ -39,6 +39,18 @@ void gesture_features(const gesture_example *e, int start, int end, float *out)
         out[j] *= scale;
 }
 
+float gesture_peak(const gesture_example *e)
+{
+    float peak = 0.0f;
+    for (int t = 0; t < e->frames; t++) {
+        const float *r = e->rate[t];
+        float speed = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+        if (speed > peak)
+            peak = speed;
+    }
+    return peak;
+}
+
 int gesture_ready(const gesture_example *ex, int count)
 {
     int seen[GESTURE_CLASSES] = { 0 };

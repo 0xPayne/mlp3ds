@@ -11,12 +11,16 @@
 
 #define GESTURE_FRAMES_MAX 120   /* 2 seconds at 60 frames a second */
 #define GESTURE_FRAMES_MIN 15
+/* The gyroscope sees only turning. A recording that never turns faster than
+ * this, in degrees a second, is noise to it: moving the console without
+ * tilting it, or holding it still. */
+#define GESTURE_MIN_TURN   60.0f
 #define GESTURE_CLASSES    3
 #define GESTURE_STEPS      20    /* each recording is resampled to this many */
 #define GESTURE_FEATURES   (GESTURE_STEPS * 3)
 
-/* One recording: the rotation rate around x, y and z on each frame, in the
- * gyroscope's own units. */
+/* One recording: the rotation rate around x, y and z on each frame, in
+ * degrees a second. */
 typedef struct {
     float rate[GESTURE_FRAMES_MAX][3];
     int   frames;
@@ -34,8 +38,11 @@ typedef struct {
 int gesture_net_build(gesture_net *net, int batch, uint32_t seed);
 
 /* Frames [start, end) of e resampled to GESTURE_STEPS and divided by their
- * RMS, so the size of the gesture and the gyroscope's units drop out. */
+ * RMS, so a small and a large turn of the same shape look alike. */
 void gesture_features(const gesture_example *e, int start, int end, float *out);
+
+/* The fastest turn in e, in degrees a second. */
+float gesture_peak(const gesture_example *e);
 
 /* Whether every gesture has at least two examples to learn from. */
 int gesture_ready(const gesture_example *ex, int count);
