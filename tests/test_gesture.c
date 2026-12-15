@@ -1,27 +1,33 @@
 /*
- * Trains the gesture example's network on made-up gyroscope recordings, four
+ * Trains the gesture example's network on made-up gyroscope recordings, five
  * of each gesture as a player would teach it, and checks it recognizes new
  * ones, and turns down motions it was never taught.
  *
  * Every motion peaks at 100 to 400 degrees a second, at a random speed, with
  * drift and noise. Taught, as the example's cards show them: Nod, away and
  * back around x; Shake, back and forth twice around y; Steer, away and back
- * around z. Never taught: one-way turns around z and x, a single shake, and a
- * diagonal turn, and a nod towards you instead of away. Moving the console without turning it gives only drift and
- * noise, which gesture_peak must tell apart.
+ * around z. Never taught: one-way turns around z and x, a single shake, a
+ * diagonal turn, and a nod towards you instead of away. Like a player's, the
+ * motions keep an uneven tempo, wobble on the other axes, and a shake swings
+ * one and a half to two and a half times. Moving the console without turning
+ * it gives only drift and noise, which gesture_peak must tell apart.
  */
 #include <math.h>
 #include <stdio.h>
 
 #include "gesture.h"
 
-#define TEACH  4
+#define TEACH  5
 #define TEST   60
 #define STEPS  300
 #define MOVED  -1   /* a kind: moved, not turned */
 #define KINDS  8    /* 0 to 2 taught, 3 to 7 not */
 
-static uint32_t rng = 7;
+#ifndef SEED
+#define SEED 7   /* make build/test_gesture CFLAGS=-DSEED=n tries other recordings */
+#endif
+
+static uint32_t rng = SEED;
 
 static float uniform(float lo, float hi)
 {
@@ -34,11 +40,15 @@ static float uniform(float lo, float hi)
 static void record(gesture_example *e, int kind)
 {
     const float pi = 3.14159265f;
-    float size = kind == MOVED ? 0.0f : uniform(100, 400), bias[3];
+    float size = kind == MOVED ? 0.0f : uniform(100, 400), bias[3], wobble[3];
     e->frames = (int)uniform(40, GESTURE_FRAMES_MAX);
     e->label = kind < GESTURE_CLASSES ? kind : -1;
-    for (int c = 0; c < 3; c++)
+    for (int c = 0; c < 3; c++) {
         bias[c] = uniform(-5, 5);
+        wobble[c] = uniform(-0.3f, 0.3f);   /* no turn is around one axis only */
+    }
+    /* Nobody keeps an even tempo, or shakes the same number of times. */
+    float hurry = uniform(-0.6f, 0.6f), shakes = uniform(1.5f, 2.5f);
     /* A is pressed a moment before the motion and let go a moment after. */
     int lead = (int)uniform(0, e->frames / 4), tail = (int)uniform(0, e->frames / 4);
     int len = e->frames - lead - tail;
@@ -49,19 +59,24 @@ static void record(gesture_example *e, int kind)
         if (t < lead || t >= lead + len)
             continue;
         float s = (float)(t - lead) / (len - 1);
+        s += hurry * s * (1 - s);
         float bump = size * sinf(pi * s), twist = size * sinf(2 * pi * s);
         for (int c = 0; c < 3; c++)   /* noise of up to 10 deg/s when moved */
             r[c] += uniform(-0.1f, 0.1f) * (kind == MOVED ? 100 : size);
+        float v = 0;
+        int axis = 0;
         switch (kind) {
-        case 0: r[0] += twist; break;                    /* Nod */
-        case 1: r[1] += size * sinf(4 * pi * s); break;  /* Shake */
-        case 2: r[2] += twist; break;                    /* Steer */
-        case 3: r[2] += bump; break;
-        case 4: r[0] += bump; break;
-        case 5: r[1] += twist; break;                    /* one shake, not two */
-        case 6: r[0] += 0.7f * bump; r[1] += 0.7f * bump; break;
-        case 7: r[0] -= twist; break;                    /* Nod, towards you */
+        case 0: v = twist; axis = 0; break;                             /* Nod */
+        case 1: v = size * sinf(2 * pi * shakes * s); axis = 1; break;  /* Shake */
+        case 2: v = twist; axis = 2; break;                             /* Steer */
+        case 3: v = bump; axis = 2; break;
+        case 4: v = bump; axis = 0; break;
+        case 5: v = twist; axis = 1; break;           /* one shake, not two */
+        case 6: v = bump; axis = 0; wobble[1] = 1; break;   /* diagonal */
+        case 7: v = -twist; axis = 0; break;          /* Nod, towards you */
         }
+        for (int c = 0; c < 3; c++)
+            r[c] += c == axis ? v : wobble[c] * v;
     }
 }
 
