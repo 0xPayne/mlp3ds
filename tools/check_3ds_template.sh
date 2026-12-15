@@ -1,6 +1,6 @@
 #!/bin/sh
 # Follow the README's "Adding it to a 3DS project" steps on a fresh copy of
-# the devkitPro 3DS template, then build an example with it: its main.c, and
+# the devkitPro 3DS template, then build an example with it: its .c and .h files, and
 # its data/ folder if it has one, and any extra CFLAGS. Needs devkitARM.
 # Leaves build/NAME.3dsx.
 #
@@ -27,7 +27,10 @@ curl -fsSL https://codeload.github.com/devkitPro/3ds-examples/tar.gz/refs/heads/
     | tar -xz -C "$work" --strip-components=3 '3ds-examples-master/templates/application'
 
 cd "$work"
-cp "$example/main.c" source/main.c
+cp "$example"/*.c source/
+for h in "$example"/*.h; do
+    if [ -e "$h" ]; then cp "$h" source/; fi
+done
 if [ -d "$example/data" ]; then
     mkdir -p data
     cp "$example"/data/* data/
