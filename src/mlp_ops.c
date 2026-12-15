@@ -154,10 +154,10 @@ static const struct {
     float (*f)(float x);
     float (*df)(float y);
 } activations[OP_COUNT] = {
-    [OP_RELU]       = { relu, relu_df },
-    [OP_LEAKY_RELU] = { leaky_relu, leaky_relu_df },
-    [OP_SIGMOID]    = { sigmoid, sigmoid_df },
-    [OP_TANH]       = { tanhf, tanh_df },
+    [OP_RELU]       = { relu, TRAINING_ONLY(relu_df) },
+    [OP_LEAKY_RELU] = { leaky_relu, TRAINING_ONLY(leaky_relu_df) },
+    [OP_SIGMOID]    = { sigmoid, TRAINING_ONLY(sigmoid_df) },
+    [OP_TANH]       = { tanhf, TRAINING_ONLY(tanh_df) },
 };
 
 static int activation(mlp_graph *g, mlp_op op, int x)
@@ -317,12 +317,12 @@ int mlp_dense(mlp_graph *g, int x, int units)
 const mlp_op_def mlp__ops[OP_COUNT] = {
     [OP_INPUT]        = { 0, NULL, NULL },
     [OP_PARAM]        = { 0, NULL, NULL },
-    [OP_MATMUL]       = { 1, matmul_forward, matmul_backward },
-    [OP_ADD_BIAS]     = { 1, add_bias_forward, add_bias_backward },
-    [OP_RELU]         = { 1, activation_forward, activation_backward },
-    [OP_LEAKY_RELU]   = { 1, activation_forward, activation_backward },
-    [OP_SIGMOID]      = { 1, activation_forward, activation_backward },
-    [OP_TANH]         = { 1, activation_forward, activation_backward },
-    [OP_SOFTMAX]      = { 1, softmax_forward, softmax_backward },
-    [OP_SOFTMAX_XENT] = { 0, softmax_xent_forward, softmax_xent_backward },
+    [OP_MATMUL]       = { 1, matmul_forward, TRAINING_ONLY(matmul_backward) },
+    [OP_ADD_BIAS]     = { 1, add_bias_forward, TRAINING_ONLY(add_bias_backward) },
+    [OP_RELU]         = { 1, activation_forward, TRAINING_ONLY(activation_backward) },
+    [OP_LEAKY_RELU]   = { 1, activation_forward, TRAINING_ONLY(activation_backward) },
+    [OP_SIGMOID]      = { 1, activation_forward, TRAINING_ONLY(activation_backward) },
+    [OP_TANH]         = { 1, activation_forward, TRAINING_ONLY(activation_backward) },
+    [OP_SOFTMAX]      = { 1, softmax_forward, TRAINING_ONLY(softmax_backward) },
+    [OP_SOFTMAX_XENT] = { 0, softmax_xent_forward, TRAINING_ONLY(softmax_xent_backward) },
 };
