@@ -12,13 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tag matches MLP3DS_VERSION
         run: grep -q "#define MLP3DS_VERSION *\"${GITHUB_REF_NAME#v}\"" include/mlp3ds.h
       - run: command -v curl || (apt-get update && apt-get install -y curl)
       - run: ./tools/fetch_mnist.sh
       - run: make -C demo3ds
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: demo3ds/mlp3ds.3dsx
+          body_path: .github/release-notes.md
           generate_release_notes: true
