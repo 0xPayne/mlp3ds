@@ -137,8 +137,8 @@ static void finish(gesture_example *rec, u32 button, ui_state *ui)
         ui->show = SHOW_LEARNING;
         if (shared.trained) {
             ui->gesture = gesture_classify(&infer, rec, &ui->p);
-            ui->distance = gesture_strangeness(shared.examples, shared.count, rec, ui->gesture);
-            ui->show = ui->distance > GESTURE_MAX_STRANGENESS ? SHOW_UNKNOWN : SHOW_GESTURE;
+            ui->distance = gesture_distance(shared.examples, shared.count, rec, ui->gesture);
+            ui->show = ui->distance > GESTURE_MAX_DISTANCE ? SHOW_UNKNOWN : SHOW_GESTURE;
         }
         LightLock_Unlock(&shared.lock);
     }
