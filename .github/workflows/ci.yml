@@ -47,6 +47,7 @@ jobs:
       - run: command -v curl || (apt-get update && apt-get install -y curl)
       - run: ./tools/check_3ds_template.sh examples/3ds-xor mlp3ds-xor
       - run: ./tools/check_3ds_template.sh examples/3ds-embedded mlp3ds-xor-embedded -DMLP3DS_NO_TRAINING
+      - run: ./tools/check_3ds_template.sh tools/bench-3ds mlp3ds-bench
       - run: make install-3ds
       - run: ./tools/check_3ds_template.sh --lib mlp3ds examples/3ds-xor mlp3ds-xor-lib
       - run: ./tools/check_3ds_template.sh --lib mlp3ds-infer examples/3ds-embedded mlp3ds-xor-embedded-lib -DMLP3DS_NO_TRAINING
@@ -56,3 +57,4 @@ jobs:
           path: |
             build/mlp3ds-xor.3dsx
             build/mlp3ds-xor-embedded.3dsx
+            build/mlp3ds-bench.3dsx
