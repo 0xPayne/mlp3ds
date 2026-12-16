@@ -215,7 +215,7 @@ CFLAGS	+=	-DMLP3DS_NO_TRAINING
 
 With the installed library, link `-lmlp3ds-infer` instead of `-lmlp3ds`, and keep the `CFLAGS` line.
 
-Graphs then keep no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, about a quarter. A small network saves less. The XOR network drops from 1.8 KB to 1.2 KB. The library's code shrinks from 9.3 KB to 6.7 KB. A call to `mlp_backward`, `mlp_sgd`, `mlp_adam`, or `mlp_grad` then fails to build. CI builds `examples/3ds-embedded` this way.
+Graphs then keep no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, about a quarter. A small network saves less. The XOR network drops from 1.8 KB to 1.2 KB. The library's code shrinks from 9.8 KB to 7.1 KB. A call to `mlp_backward`, `mlp_sgd`, `mlp_adam`, or `mlp_grad` then fails to build. CI builds `examples/3ds-embedded` this way.
 
 ## Speed and memory on an Old 3DS
 
