@@ -130,6 +130,38 @@ static void test_errors_stick(void)
     mlp_free(g);
 }
 
+/* -1 is never a valid second input: each two-input builder fails the graph. */
+static void test_bad_second_input(void)
+{
+    int (*builders[])(mlp_graph *, int, int) = {
+        mlp_matmul, mlp_add_bias, mlp_softmax_xent, mlp_mse,
+    };
+    for (size_t i = 0; i < sizeof builders / sizeof *builders; i++) {
+        mlp_graph *g = mlp_new(1);
+        int x = mlp_input(g, 1, 1);
+        CHECK(builders[i](g, x, -1) == -1);
+        CHECK(mlp_error(g) && strstr(mlp_error(g), "invalid node id"));
+        mlp_free(g);
+    }
+}
+
+/* A loss must be computed by an op: an input or a param fails the graph. */
+static void test_backward_leaf_loss(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 1, 1);
+    mlp_backward(g, x);
+    CHECK(mlp_error(g) && strstr(mlp_error(g), "backward"));
+    mlp_free(g);
+
+    g = mlp_new(1);
+    int w = mlp_param(g, 1, 1);
+    mlp_backward(g, w);
+    CHECK(mlp_error(g) && strstr(mlp_error(g), "backward"));
+    CHECK(mlp_grad(g, w)[0] == 0.0f);
+    mlp_free(g);
+}
+
 static void test_grad_matmul(void)
 {
     mlp_graph *g = mlp_new(1);
@@ -513,6 +545,8 @@ int main(void)
     test_version();
     test_leaves();
     test_errors_stick();
+    test_bad_second_input();
+    test_backward_leaf_loss();
     test_grad_matmul();
     test_grad_add_bias();
     test_activation_values();
