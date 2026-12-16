@@ -3,13 +3,13 @@ title: "How a graph works"
 description: "How mlp3ds builds a graph of nodes, how training moves each weight, and why running and training never allocate memory."
 ---
 
-A network in mlp3ds lives in a graph. You build the graph once, before your main loop starts. Then you run it every frame, or train it, as many times as you like.
+A network in mlp3ds lives in a graph. You build the graph once, before your main loop starts. Then you run it every frame, or train it.
 
-The examples on this page use the XOR network from [Your first network](/mlp3ds/get-started/first-network/). Read that page first if you haven't built a network yet.
+The code on this page uses the XOR network from [Your first network](/mlp3ds/get-started/first-network/). Read that page first if you haven't built a network yet.
 
 ## Each builder adds a node
 
-You build a network with calls such as `mlp_input`, `mlp_dense`, and `mlp_relu`, called builders. Each builder adds a node to the graph and returns the node's id, a plain `int`. A node is one step of the network's math, together with the floats that step produces.
+Functions that add a node, such as `mlp_input`, `mlp_dense`, and `mlp_relu`, are builders. Each builder returns the new node's id, a plain `int`. A node is one step of the network's math, together with the floats that step produces.
 
 These are the builder calls of the XOR network, with the ids they create:
 
@@ -32,7 +32,7 @@ The 42 is the seed for the random starting weights. [`mlp_new`](/mlp3ds/referenc
 | Id | Node | Added by | Rows x columns |
 |---|---|---|---|
 | 0 | `x`, the inputs | `mlp_input` | 4 x 2 |
-| 1 | `y`, the labels | `mlp_input` | 4 x 2 |
+| 1 | `y`, the labels, which are the right answers | `mlp_input` | 4 x 2 |
 | 2 | weights, one row per input and one column per unit | `mlp_dense` | 2 x 8 |
 | 3 | bias, one per unit | `mlp_dense` | 1 x 8 |
 | 4 | matrix multiply of nodes 0 and 2 | `mlp_dense` | 4 x 8 |
@@ -45,6 +45,14 @@ The 42 is the seed for the random starting weights. [`mlp_new`](/mlp3ds/referenc
 | 11 | `probs`, softmax of node 10 | `mlp_softmax` | 4 x 2 |
 | 12 | `loss`, cross-entropy of nodes 10 and 1 | `mlp_softmax_xent` | 1 x 1 |
 
+The table names the math with five words:
+
+- A matrix multiply does the multiply and add of every unit, for every sample, in one step. Node 4 holds 8 sums for each of the 4 samples.
+- ReLU keeps a positive number and turns a negative one into 0.
+- Logits are the network's raw outputs, one per answer. The larger an answer's logit, the more the network favors that answer.
+- Softmax turns the logits into probabilities, which are positive and add up to 1.
+- Cross-entropy turns the logits and the labels into the loss. The loss is one number that is small when the network gives the right answer a probability near 1.
+
 The weights and biases in nodes 2, 3, 7, and 8 are the numbers that training changes. This site calls all of them weights. Every other node is computed from them and from the inputs. `mlp_dense` returns the id of its last node, such as node 5. Its three parts, `mlp_param`, `mlp_matmul`, and `mlp_add_bias`, are public, so you can build a layer from them yourself.
 
 ## Build order is run order
@@ -56,8 +64,6 @@ A builder takes only ids that already exist, so a node can read only nodes built
 - `mlp_forward(g, probs)` runs nodes 0 to 11. This is inference. Inputs go in, and probabilities come out of node 11.
 - `mlp_forward(g, loss)` runs nodes 0 to 12. It fills `probs` on the way, because node 11 comes before node 12.
 
-You can read the run order from your own code, top to bottom. Every node that runs comes from a builder call above the one that made the node you pass to `mlp_forward`.
-
 ## Training moves each weight against its gradient
 
 One training step is three calls:
@@ -68,7 +74,7 @@ mlp_backward(g, loss);   /* nodes 12 to 0: which way should each weight move? */
 mlp_adam(g, 0.05f);      /* move every weight a little that way */
 ```
 
-`mlp_forward` computes the loss, one number that is larger when the answers are further from the labels. `mlp_backward` then computes a gradient for every weight. The gradient says how much the loss changes when that one weight changes. An optimizer is the function that uses the gradients to change the weights. mlp3ds has two optimizers, `mlp_adam` and `mlp_sgd`.
+`mlp_forward` computes the loss. `mlp_backward` then computes a gradient for every weight. The gradient says how much the loss changes when that one weight changes. An optimizer is the function that uses the gradients to change the weights. mlp3ds has two optimizers, `mlp_adam` and `mlp_sgd`.
 
 This program follows one weight of the XOR network through one training step. It is the first number of node 7, the weight between hidden unit 0 and output 0:
 
@@ -129,11 +135,9 @@ The first line is the network before training. The weight is -0.6473, and its gr
 
 The second line shows what the gradient means. Raising the weight by 0.01 raises the loss by 0.00137, which is 0.01 times the gradient. The gradient is positive, so a larger weight makes the network more wrong. A smaller weight makes it less wrong.
 
-`mlp_backward` finds every gradient in one pass, without trying each weight by hand. It walks the nodes in reverse, from node 12 down to node 0. Each node takes the gradient of its own floats and works out the gradients of the nodes it reads. Node 12 passes gradients to node 10, node 10 passes them to node 9, and node 9 passes them to node 7. `mlp_backward` clears the old gradients before it starts, so you have nothing to reset between training steps. It needs a loss node with one row and one column.
+`mlp_backward` finds every gradient in one pass, without trying each weight by hand. It walks the nodes in reverse, from node 12 down to node 0. For each node, it uses the gradients of that node's floats to compute the gradients of the nodes it reads. So `mlp_backward` computes node 10's gradients from node 12's, node 9's from node 10's, and node 7's from node 9's. `mlp_backward` clears the old gradients before it starts, so you have nothing to reset between training steps. It needs a loss node with one row and one column.
 
-The third line is after `mlp_adam`. Adam moved the weight in the direction that lowers the loss, from -0.6473 down to -0.6973. It moved every other weight the same way, against its own gradient, and the loss fell from 0.9479 to 0.7775.
-
-Adam keeps two running averages for each weight: one of its gradient, and one of its gradient squared. Each step, it divides the first by the square root of the second. So a weight whose gradient keeps the same sign moves by about the learning rate, 0.05, on each step. A weight whose gradient keeps flipping moves less. On the first step, every weight whose gradient isn't 0 moves by 0.05, as this one did. `mlp_sgd` uses a simpler rule. With momentum 0, it moves each weight by the learning rate times its gradient.
+The third line is after `mlp_adam`. Adam moved the weight in the direction that lowers the loss, from -0.6473 down to -0.6973. It moved every other weight the same way, against its own gradient, and the loss fell from 0.9479 to 0.7775. Adam sets the size of each move from the learning rate. On the first step, every weight moves by 0.05, whatever the size of its gradient.
 
 `examples/xor.c` takes 500 of these steps, and the loss falls below 0.001.
 
@@ -147,7 +151,7 @@ The [digits app](/mlp3ds/technical/examples/digits/) uses this. It builds one gr
 
 ## Running and training never allocate
 
-Each builder allocates the floats for its node. In a build with training, every node except the inputs also gets space for its gradients. Each weight node also gets space for Adam's two running averages.
+Each builder allocates the floats for its node. In a build with training, it also allocates space for gradients and for Adam. [Why training needs more memory](/mlp3ds/technical/speed-and-memory/#why-training-needs-more-memory) counts that space.
 
 After the build, `mlp_forward`, `mlp_backward`, `mlp_adam`, and `mlp_sgd` never allocate. A graph that builds can train and run for as long as your program runs, without running out of memory.
 
@@ -157,11 +161,20 @@ A game has no good way to handle `malloc` failing halfway through a frame. With 
 
 `mlp_bytes(g)` returns how much memory the graph holds. [Speed and memory](/mlp3ds/technical/speed-and-memory/) lists it for three network sizes.
 
-## The first error sticks
+## The first error stays in the graph
 
-A builder that fails, for example on shapes that don't match, doesn't stop your program. It stores an error message in the graph and returns -1. Every later builder then returns -1, and `mlp_forward`, `mlp_backward`, and the optimizers do nothing. Later failures don't replace the message, so it names the first call that failed.
+A builder that fails, for example on shapes that don't match, doesn't stop your program. It stores an error message in the graph and returns -1. Every later builder then returns -1, and `mlp_forward`, `mlp_backward`, and the optimizers do nothing. Later failures don't replace the message.
 
-The reason is that you can check once. You call `mlp_error` after the last builder, instead of after every line, and the message still points at the line that went wrong. `mlp_new` follows the same rule. If it can't allocate, it returns a graph that has already failed with "out of memory", so the same check catches that too. [Your first network](/mlp3ds/get-started/first-network/) shows the check.
+The message is a fixed string that says what went wrong in the first call that failed. An example is "softmax_xent: logits and labels differ in shape". The message doesn't give the line. Because the first message stays, you can check once. Call `mlp_error` after the last builder, instead of after every line. `mlp_new` follows the same rule. If it can't allocate, it returns a graph that has already failed with "out of memory", so the same check catches that too. [Your first network](/mlp3ds/get-started/first-network/) shows the check.
+
+## Recap
+
+- A builder adds a node to the graph and returns its id.
+- `mlp_forward(g, node)` runs nodes 0 to `node`, in the order you built them.
+- A training step is `mlp_forward`, `mlp_backward`, and an optimizer. Each weight moves against its gradient.
+- Every node holds one sample per row, and `mlp_set_batch` sets how many rows run.
+- After the build, running and training never allocate, so they can't run out of memory.
+- A failed builder leaves its message in the graph. Check `mlp_error` once, after the last builder.
 
 ## Next steps
 

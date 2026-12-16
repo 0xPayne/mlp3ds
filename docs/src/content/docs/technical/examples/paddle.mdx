@@ -1,6 +1,6 @@
 ---
 title: "Paddle app"
-description: "How the paddle example's CPU player learns where your shots land."
+description: "How the paddle example trains a network to guess where your shots land, and moves the CPU paddle there."
 ---
 
 import { Code } from '@astrojs/starlight/components';
@@ -8,17 +8,17 @@ import gif from '@repo/media/paddle.gif';
 import paddleC from '@repo/examples/3ds-paddle/paddle.c?raw';
 import { excerpt } from '@docs/excerpt.js';
 
-<img src={gif.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land" />
+<img src={gif.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the network learns where the shots land" />
 
-The paddle app is a paddle game against a CPU that knows no physics. Each time you hit the ball, the CPU asks its network where the ball will reach its side, and moves there. At first it guesses wrong. Each rally it watches becomes two training samples, the rally and its mirror image. In `make test`, the CPU reaches 98% of shots after 20 rallies. The GIF shows 70 rallies, sped up 8 times.
+The paddle app is a paddle game against a CPU paddle. The CPU paddle has no physics code. When you hit the ball, the app runs the network to guess where the ball will reach the CPU's side. Then it moves the CPU paddle there. At first the guesses are wrong. Each rally becomes two training samples, the rally and its mirror image. In `make test`, the CPU paddle reaches 98% of shots after 20 rallies. The GIF shows 70 rallies, sped up 8 times.
 
 ## What the player does
 
 1. Press A to start. Every serve comes towards you, so every rally starts with your shot.
 2. Move your paddle with the Circle Pad or the D-pad. A hit near the end of your paddle sends the ball off at a steeper angle.
-3. Watch the bottom screen. Each ball you hit back adds a bar that shows how far off the CPU's guess was. A line marks the paddle's reach. A bar is green when the CPU hit the ball back, and pink when it missed.
+3. Watch the bottom screen. Each ball you hit back adds a bar that shows how far off the network's guess was. A line marks the paddle's reach. A bar is green when the CPU paddle hit the ball back, and pink when it missed.
 
-Press Y to make the CPU forget everything and start again from a new network.
+Press Y to throw away the network and its samples, and start again from a new network.
 
 ## Try it on a 3DS
 
@@ -51,9 +51,9 @@ Each job in the app uses a few library calls:
 
 ### The ball's arrival is the right answer
 
-When you hit the ball, the app keeps a copy of the ball as it left your paddle and asks the network for a guess. The CPU paddle moves towards the guess. When the ball reaches the CPU's side, hit or missed, the height where it arrived is the right answer. `paddle_remember` stores the launch and that height as a new sample.
+When you hit the ball, the app keeps a copy of the ball as it left your paddle. It runs the network on that copy, and the CPU paddle moves towards the guess. When the ball reaches the CPU's side, hit or missed, the height where it arrived is the right answer. `paddle_remember` stores the launch and that height as a new sample.
 
-### Each rally also teaches its mirror image
+### Each rally also stores its mirror image
 
 The field is the same upside down. Take a shot from height `h` that travels `t` and arrives at `y`. Its mirror shot starts from `1 - h`, travels `-t`, and arrives at `1 - y`. `paddle_remember` stores both, so each rally gives two samples:
 
@@ -61,13 +61,11 @@ The field is the same upside down. Take a shot from height `h` that travels `t` 
 
 ### Four training steps a frame, in the main loop
 
-The network has 257 weights. On an Old 3DS, a training step on 16 samples takes 0.30 ms for the 42 weights of the XOR network, and 4.0 ms for the 2,051 weights of the gesture network. If the time grows in step with the weight count between those two networks, a step with 257 weights takes about 0.7 ms. Four steps then take about 3 ms of the 16.7 ms frame. That is an estimate. The repository has no console time for the paddle network.
-
-So the app trains in the main loop, with no thread. After each rally, it runs 400 training steps, four in each frame.
+The network has 257 weights, so the app trains it in the main loop, with no thread. After each rally, it runs 400 training steps, four in each frame. [Train in the main loop instead](/mlp3ds/technical/train-while-running/#train-in-the-main-loop-instead) shows the loop.
 
 ### 16 samples from the last 128
 
-The CPU keeps the last 128 samples, which is 64 rallies with their mirror images. When it holds 128, each new sample replaces the oldest. Until it holds more than 16, a training step uses every sample it holds. After that, each step uses 16 samples picked at random. So once the CPU holds 16 samples, a step costs the same however many it keeps:
+The app keeps the last 128 samples, which is 64 rallies with their mirror images. Once it holds 128, each new sample replaces the oldest. Until it holds more than 16, a training step uses every sample it holds. After that, each step uses 16 samples picked at random. So once the app holds 16 samples, a step costs the same however many it keeps:
 
 <Code code={excerpt(paddleC, 'float paddle_train_step(')} lang="c" title="examples/3ds-paddle/paddle.c" />
 
@@ -85,8 +83,8 @@ The build leaves `examples/3ds-paddle/mlp3ds-paddle.3dsx`.
 
 1. It checks that the game's ball physics and `paddle_landing`, the right answer the test grades against, agree on 100 shots.
 2. It plays rallies from random shots, with 400 training steps after each one.
-3. Every 10 rallies, it counts how many of 200 new shots the CPU would reach.
-4. It passes if the untrained CPU reaches fewer than half, and the CPU reaches 90% of shots within 100 rallies.
+3. Every 10 rallies, it counts how many of 200 new shots the CPU paddle would reach.
+4. It passes if the untrained CPU paddle reaches fewer than half, and the CPU paddle reaches 90% of shots within 100 rallies.
 
 The test plays from one fixed seed, so it gives the same result on every run. It prints this:
 
@@ -96,7 +94,7 @@ The test plays from one fixed seed, so it gives the same result on every run. It
 untrained 11%, trained 98% after 20 rallies
 ```
 
-The README reports a wider run. Over 10 seeds, the CPU took 20 to 50 rallies to reach 90%.
+The README reports a wider run. Over 10 seeds, the CPU paddle took 20 to 50 rallies to reach 90%.
 
 ## Next steps
 

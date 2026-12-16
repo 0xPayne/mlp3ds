@@ -3,11 +3,11 @@ title: "Measure your network"
 description: "How to measure the memory of any network size on your PC, and its run and training times on a 3DS."
 ---
 
-At the end of this guide, you know how much memory your network takes, and how long it takes to run and train on a 3DS. [Speed and memory](/mlp3ds/technical/speed-and-memory/) has these numbers for three sizes. Use this guide when your size is not one of them.
+At the end of this guide, you know how much memory your network takes. You also know how long it takes to run and train on a 3DS. [Speed and memory](/mlp3ds/technical/speed-and-memory/) has these numbers for three sizes. Use this guide when your size is not one of them.
 
 ## Step 1: Measure memory on your PC
 
-`mlp_bytes` gives the same memory on a PC as on the 3DS, within 0.3 KB, so you don't need the console for this step. This program prints the memory of a 60-32-3 network. Change the three numbers at the top to your own size:
+`mlp_bytes` gives the same memory on a PC as on the 3DS, within 0.3 KB, so you don't need the console for this step. This program prints the memory of a 60-32-3 network. Change the three numbers at the top to your own size. For a second hidden layer, add one `mlp_relu(g, mlp_dense(...))` line to `kb`, as in [Choosing a network size](/mlp3ds/technical/network-size/#sizes-that-worked-in-the-examples).
 
 ```c
 #include <stdio.h>
@@ -57,8 +57,6 @@ memory to run: 9.6 KB
 ```
 
 The first number is a graph of 16 samples in a build with training. The second is a graph of 1 sample in a build without training, for a program that only runs the network.
-
-A 64-bit PC prints about 0.26 KB more than the 3DS would, because its pointers are twice as large. For the XOR size, 2-8-2, the program prints 5.6 KB to train, and the console reports 5.3 KB.
 
 ## Step 2: Measure time on the console
 

@@ -3,9 +3,9 @@ title: "Speed and memory"
 description: "How fast mlp3ds runs and trains on an Old 3DS, how much memory each network takes, and why real inputs run faster than the table."
 ---
 
-Every time on this page comes from an Old 3DS, the slowest 3DS. It has a 268 MHz ARM11 with no NEON, and mlp3ds runs on one of its cores. A game at 60 frames a second has 16.7 ms per frame, so each time below is a share of that budget.
+Every time on this page comes from an Old 3DS, the slowest 3DS. It has a 268 MHz ARM11, and mlp3ds runs on one of its cores. A game at 60 frames a second has 16.7 ms per frame, so each time below is a share of that budget.
 
-## The numbers
+## Time and memory for three sizes
 
 | Network | Run one sample | Train on 16 samples | Memory to run | Memory to train |
 |---|---|---|---|---|
@@ -17,20 +17,23 @@ Each column means one thing:
 
 - "Run one sample" is one call to `mlp_forward` for one sample. This is inference.
 - "Train on 16 samples" is one training step on a batch of 16: `mlp_forward`, `mlp_backward`, and `mlp_adam`.
-- "Memory to run" is what a one-sample graph holds in a build without training.
+- "Memory to run" is what a one-sample graph holds in a build without training. It was measured on a PC, where `mlp_bytes` matches the 3DS within 0.3 KB.
 - "Memory to train" is what a 16-sample graph holds in a build with training.
 
 [`tools/bench-3ds`](https://github.com/0xPayne/mlp3ds/blob/main/tools/bench-3ds/main.c) measured the times. It is a 3DS program in the repository that builds each network and times its calls on the console. [How the numbers were measured](#how-the-numbers-were-measured) has the details.
 
 ## What fits in a 16.7 ms frame
 
-The XOR network runs one sample in 0.009 ms and takes a training step in 0.30 ms. Both fit in a frame many times over.
+The XOR network runs one sample in 0.009 ms and takes a training step in 0.30 ms. About 55 training steps fit in one 16.7 ms frame.
 
 The gesture network runs one sample in 0.082 ms, half a percent of a frame. A training step takes 4.0 ms, a quarter of a frame. A training thread can run between frames without delaying one. The [gesture app](/mlp3ds/technical/examples/gesture/) trains this way, and its slowest frame stays at 16.7 ms.
 
-The digits network runs one sample in 5.2 ms with the bench's inputs, and in 1.23 ms for a real drawing, because a drawing is mostly zeros. [Zeros make the matrix multiply faster](#zeros-make-the-matrix-multiply-faster) explains why. A training step on 16 samples takes 152 ms, which is longer than nine frames. Training a network this size from scratch takes minutes, not frames.
+The digits network runs one sample in 5.2 ms with the bench's inputs. A real drawing is mostly zeros, and it runs in 1.23 ms. [Zeros make the matrix multiply faster](#zeros-make-the-matrix-multiply-faster) explains why. A training step on 16 samples takes 152 ms, which is longer than nine frames. In the digits app's recording, training a new network on 55,000 MNIST digits runs for 13 minutes.
 
-At 152 ms per 16 samples, the bench trains about 105 samples a second. The [digits app](/mlp3ds/technical/examples/digits/) trains at about 260 digits a second on the same console. Two things in its code make each sample cheaper than in the bench. Its inputs are MNIST digits, and most pixels of a digit are 0, which the matrix multiply skips. Its batch is 32 digits, not 16. The matrix multiply reads each row of weights once per batch, so a batch of 32 shares each read among twice as many samples.
+At 152 ms per 16 samples, the bench trains about 105 samples a second. The [digits app](/mlp3ds/technical/examples/digits/) trains at about 260 digits a second on the same console. The code points to two reasons. This is inferred from the code, not measured:
+
+- Most pixels of a digit are 0, and the matrix multiply skips zeros. The bench's inputs have no zeros.
+- The app trains on batches of 32 digits, not 16. The matrix multiply reads each row of weights once per batch. So a batch of 32 shares each read among twice as many samples.
 
 The digits app measures accuracy on 1,000 MNIST digits it never trains on. Trained from scratch on the console, the digits network reaches 94.6% accuracy on them after 1 epoch and 97.4% after 3. An epoch is one pass over every training sample.
 
@@ -59,8 +62,6 @@ The table's 1,692 KB is larger than 1,597 KB because it is the 16-sample trainin
 - Each time in the table is the median of 7 rounds.
 
 Memory comes from `mlp_bytes`. Memory to train is `mlp_bytes` of the bench's 16-sample training graph, on the console. The bench builds the library with training, so memory to run comes from a PC build with `-DMLP3DS_NO_TRAINING`.
-
-A 64-bit PC reports 0.26 KB more than the 3DS for each graph in the table. A pointer is 8 bytes on a 64-bit PC and 4 bytes on the 3DS. Each node holds 4 pointers, and these graphs have room for 16 nodes, so the node list is 256 bytes larger on a PC. The graph itself holds 2 more pointers, which makes 264 bytes, or 0.26 KB. That is why the XOR network's memory to train is 5.3 KB on the console and 5.6 KB on a PC. For the same reason, each memory to run in the table is 0.26 KB above what the console would report.
 
 The New 3DS has not been measured yet.
 
