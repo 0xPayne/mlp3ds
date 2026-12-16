@@ -1,126 +1,76 @@
 ---
 title: "Running inference"
-description: "How to feed a trained network an input and read its answer."
+description: "Load trained weights into a network, give it an input, and read its answer."
 ---
 
 import { Code } from '@astrojs/starlight/components';
-import embedded from '@repo/examples/3ds-embedded/main.c?raw';
+import runXor from '@repo/examples/run_xor.c?raw';
 import { part } from '@docs/excerpt.js';
 
-Running a network that is already trained is called inference. By the end of this page, you will load the XOR weights from [Your first network](/mlp3ds/get-started/first-network/) and get the network's answers without training it again.
+Running a network that is already trained is called inference. On this page, you load the weights that [Your first network](/mlp3ds/get-started/first-network/) saved, and get the network's answers without training it again.
 
-The running example is [`examples/3ds-embedded/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-embedded/main.c). It runs the XOR network on a 3DS, with the weights built into the program.
+## Step 1: Run the example
 
-## Step 1: Build the same network
+The program is [`examples/run_xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/run_xor.c):
 
-Build the network that saved the weights, with the same builders, in the same order, with the same sizes:
+<Code code={runXor} lang="c" title="examples/run_xor.c" />
 
-<Code code={part(embedded, '/* The same graph', 4)} lang="c" />
-
-A weight file holds only the weights and the shape of each one. It doesn't record which builders made them. So the program that loads the weights builds the network again. The load fills in the weights in the order the builders made them, and checks each shape.
-
-Leave out the labels and the loss. They have no weights, and inference doesn't use them. The seed doesn't matter either, because loading replaces every starting weight.
-
-The number of samples can differ from the training network, because the weight file doesn't store it. This example builds its input with 4 rows to run all four XOR samples at once. A game that runs one sample each frame builds it with 1 row:
-
-```c
-int x = mlp_input(g, 1, 2);
-```
-
-## Step 2: Load the weights
-
-Load the weights, and check the build and the load together:
-
-<Code code={part(embedded, 'if (mlp_error(g)', 5)} lang="c" />
-
-`mlp_load_mem` reads a weight file from memory and returns 0 on success. Here `xor_bin` is `data/xor.bin`, the file that `examples/xor.c` saved. The devkitPro template builds it into the program. [Build the weights into your program](/mlp3ds/technical/embed-weights/) shows how to set that up.
-
-To read a weight file from the SD card or romfs instead, call `mlp_load(g, path)`. It returns 0 on success too.
-
-Both return -1 when a weight's shape doesn't match, such as 16 hidden units in place of 8, and leave the graph unchanged. **A load can't catch a different activation.** With `mlp_tanh` in place of `mlp_relu`, the load succeeds and the answers come out wrong.
-
-## Step 3: Write the samples and run the network
-
-Write the samples through `mlp_data`, then call `mlp_forward` with the softmax node:
-
-<Code code={part(embedded, 'const float in[]', 3)} lang="c" />
-
-`mlp_forward` runs every node from the input up to the node you name. The softmax is the last node, and its floats are the answer.
-
-You build and load once. After that, repeat this step for every new sample, such as once a frame. Running the network allocates no memory.
-
-## Step 4: Read the answer
-
-`probs` holds one row per sample, with one score per answer. The scores in a row add up to 1. The example prints the score of answer 1 for each sample:
-
-<Code code={part(embedded, 'for (int i = 0', 3)} lang="c" />
-
-To get the answer the network picked, call `mlp_argmax`. It returns the column with the largest score in a row:
-
-```c
-int answer = mlp_argmax(g, probs, 0);   /* 0 or 1, for the first sample */
-```
-
-## Step 5: Try it on your PC
-
-This program does the same on a PC. It builds the network for one sample, loads `xor.mlp3` with `mlp_load`, and runs the four samples one at a time. Save it as `run_xor.c` in the root of the mlp3ds folder, where `./xor` saved `xor.mlp3`:
-
-```c
-#include <stdio.h>
-#include <string.h>
-#include "mlp3ds.h"
-
-int main(void)
-{
-    /* The network examples/xor.c trained, built for one sample. */
-    mlp_graph *g = mlp_new(1);
-    int x = mlp_input(g, 1, 2);
-    int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2));
-    if (mlp_error(g) || mlp_load(g, "xor.mlp3") != 0) {
-        printf("could not load xor.mlp3\n");
-        mlp_free(g);
-        return 1;
-    }
-
-    const float samples[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } };
-    for (int i = 0; i < 4; i++) {
-        memcpy(mlp_data(g, x), samples[i], sizeof samples[i]);
-        mlp_forward(g, probs);
-        const float *scores = mlp_data(g, probs);
-        printf("%g xor %g = %d   scores %.3f %.3f\n", samples[i][0], samples[i][1],
-               mlp_argmax(g, probs, 0), scores[0], scores[1]);
-    }
-    mlp_free(g);
-    return 0;
-}
-```
-
-Compile and run it:
+Run it from the mlp3ds folder, where `./xor` saved `xor.mlp3`:
 
 ```sh
-cc -std=c99 -Iinclude run_xor.c src/*.c -lm -o run_xor
+cc -std=c99 -Iinclude examples/run_xor.c src/*.c -lm -o run_xor
 ./run_xor
 ```
 
 You see this:
 
 ```
-0 xor 0 = 0   scores 0.997 0.003
-0 xor 1 = 1   scores 0.000 1.000
-1 xor 0 = 1   scores 0.000 1.000
-1 xor 1 = 0   scores 1.000 0.000
+0 xor 0 = 0  (probabilities 0.997 0.003)
+0 xor 1 = 1  (probabilities 0.000 1.000)
+1 xor 0 = 1  (probabilities 0.000 1.000)
+1 xor 1 = 0  (probabilities 1.000 0.000)
 ```
 
-The scores for answer 1 match the ones `./xor` printed, because these are the same weights. If you see `could not load xor.mlp3`, run `./xor` from the same folder first.
+Each line shows the answer the network picked, then the probability of 0 and the probability of 1. The answers and probabilities match what `./xor` printed, because these are the same weights. If you see `could not load xor.mlp3`, run `./xor` in the same folder first.
 
-## The whole 3DS program
+## How the program loads the weights
 
-<Code code={embedded} lang="c" title="examples/3ds-embedded/main.c" />
+These lines build the network:
 
-A program that only runs a network can build mlp3ds with `-DMLP3DS_NO_TRAINING`, as this example does in CI, to [leave out the training code](/mlp3ds/technical/inference-only/).
+<Code code={part(runXor, '/* The network', 4)} lang="c" />
 
-You can now load trained weights into a network and read its answers on a PC or a 3DS.
+A weight file holds only the weights and the shape of each one. It doesn't record which builders made them. So the program that loads the weights builds the same network again, with the same builders, in the same order, with the same sizes.
+
+Leave out the labels and the loss. They have no weights, and inference doesn't use them. The seed doesn't matter either, because loading replaces every starting weight.
+
+The number of samples can differ, because the weight file doesn't store it. `examples/xor.c` trained on 4 samples at once. This program builds its input with 1 row, the way a game that runs one sample each frame does.
+
+These lines load the weights:
+
+<Code code={part(runXor, 'if (mlp_error(g)', 5)} lang="c" />
+
+`mlp_load` reads the weight file into the network and returns 0 on success. It fills in the weights in the order the builders made them, and checks each shape. One `if` checks the build and the load together.
+
+`mlp_load` returns -1 when a weight's shape doesn't match, such as 16 hidden units in place of 8, and leaves the network unchanged. **A load can't catch a different activation.** With `mlp_tanh` in place of `mlp_relu`, the load succeeds and the network answers 0 for all four samples.
+
+## How it runs the network
+
+These lines run the network on each sample:
+
+<Code code={part(runXor, 'const float samples', 8)} lang="c" />
+
+For each sample, the program writes the 2 floats through `mlp_data` and calls `mlp_forward` with the softmax node. `mlp_forward` runs every node from the input up to the node you name. Then `probs` holds the probabilities, one for each answer, and they add up to 1. `mlp_argmax(g, probs, 0)` returns the column with the largest probability in row 0. That column is the answer the network picked.
+
+You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. Nothing allocates memory after the network is built.
+
+## On a 3DS
+
+On a 3DS, `mlp_load` reads a weight file from the SD card or romfs in the same way. To put the weights inside the `.3dsx` instead, load them from memory with `mlp_load_mem`, as [`examples/3ds-embedded/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-embedded/main.c) does. Its `data/xor.bin` is a copy of `xor.mlp3`. The devkitPro template turns each file `data/NAME.bin` into an array named `NAME_bin` and its size, `NAME_bin_size`, declared in `NAME_bin.h`. [Build the weights into your program](/mlp3ds/technical/embed-weights/) shows the setup.
+
+A program that only runs a network can build mlp3ds with `-DMLP3DS_NO_TRAINING` to [leave out the training code](/mlp3ds/technical/inference-only/).
+
+You can now load trained weights into a network and read its answers.
 
 ## Next steps
 
-[Training a network](/mlp3ds/get-started/training/) trains a network on your own data and saves the weights this page loads.
+[Training a network](/mlp3ds/get-started/training/) trains a network on data of your own and saves its weights.

@@ -1,6 +1,6 @@
 ---
 title: "Run it on your 3DS"
-description: "How to build that network into a 3DS app and run it on the console."
+description: "Build the XOR network into a 3DS app and train it on the console."
 ---
 
 import { Code } from '@astrojs/starlight/components';
@@ -8,31 +8,20 @@ import xor3ds from '@repo/examples/3ds-xor/main.c?raw';
 
 By the end of this page, your 3DS trains the XOR network from [Your first network](/mlp3ds/get-started/first-network/) and prints its answers on the top screen. You build it in the `xor3ds` project from [Installation](/mlp3ds/get-started/installation/).
 
-## Step 1: Replace main.c
+## Step 1: Build the .3dsx
 
-Replace `source/main.c` in `xor3ds` with this file, [`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c):
-
-<Code code={xor3ds} lang="c" title="examples/3ds-xor/main.c" />
-
-`train_xor` builds and trains the network from Your first network, with `mlp_tanh` in place of `mlp_relu`. It also times the 500 training steps with `svcGetSystemTick`. `main` opens a text console on the top screen, calls `train_xor` once, and waits for the START button.
-
-## Step 2: Build the .3dsx
-
-Run `make` in the `xor3ds` folder:
+In the `xor3ds` folder, replace the template's `source/main.c` with [`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c), then build:
 
 ```sh
+cp ../mlp3ds/examples/3ds-xor/main.c source/main.c
 make
 ```
 
 The build writes `xor3ds.3dsx`. The template names the file after its folder.
 
-## Step 3: Copy it to the SD card
+## Step 2: Run it on the console
 
-Copy `xor3ds.3dsx` to the `3ds` folder at the root of the SD card, which the 3DS calls `sdmc:/3ds/`.
-
-## Step 4: Open it from the Homebrew Launcher
-
-Open the Homebrew Launcher, and pick `xor3ds`. The network trains as soon as the program starts, and the top screen shows this:
+Copy `xor3ds.3dsx` to the `3ds` folder at the root of the SD card, which the 3DS calls `sdmc:/3ds/`. Open the Homebrew Launcher, and pick `xor3ds`. The network trains as soon as the program starts, and the top screen shows this:
 
 ```
 mlp3ds 0.5.0 learned XOR in 71 ms:
@@ -45,10 +34,18 @@ mlp3ds 0.5.0 learned XOR in 71 ms:
 Press START to quit.
 ```
 
-Each `p` is the network's probability that the answer is 1. It is 1.000 where the two inputs differ and 0.000 where they match, so the network has learned XOR. The 71 ms comes from an Old 3DS, the slowest 3DS. Press START to go back to the Homebrew Launcher.
+Each `p` is the network's probability that the answer is 1. It is 1.000 where the two inputs differ and 0.000 where they match, so the network computes XOR. The 71 ms comes from an Old 3DS, the slowest 3DS. Press START to go back to the Homebrew Launcher.
+
+## How the program works
+
+<Code code={xor3ds} lang="c" title="examples/3ds-xor/main.c" />
+
+`train_xor` builds and trains the network from Your first network. It times the 500 training steps with `svcGetSystemTick`. Then it prints the probability of answer 1 for each sample, where `examples/xor.c` printed the answer the network picked. `main` opens a text console on the top screen, calls `train_xor` once, and waits for the START button.
+
+`train_xor` uses `mlp_tanh` in place of `mlp_relu`. The program trains its own weights, so the swap gives a network that still computes XOR. It is not the mismatch that [Running inference](/mlp3ds/get-started/running-inference/) warns about, which comes from loading weights that a different network trained.
 
 You built a 3DS program that trains a network on the console.
 
 ## Next steps
 
-Give a trained network new input and read its answer in [Running inference](/mlp3ds/get-started/running-inference/).
+Load trained weights and run the network without training it in [Running inference](/mlp3ds/get-started/running-inference/).

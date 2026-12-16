@@ -50,24 +50,43 @@ mlp3ds 0.5.0: ready
 
 Every mlp3ds program builds on a PC this way. Pass your own `.c` files, `src/*.c`, `-Iinclude`, and `-lm`.
 
-## Step 3: Add mlp3ds to a 3DS project
+## Step 3: Copy the devkitPro 3DS template
 
-Copy the [devkitPro 3DS template](https://github.com/devkitPro/3ds-examples/tree/master/templates/application) to a new folder named `xor3ds`. [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/) uses this folder later.
+Go back to the folder that holds `mlp3ds`. Make a folder named `xor3ds` next to it, and copy the [devkitPro 3DS template](https://github.com/devkitPro/3ds-examples/tree/master/templates/application) into it:
 
-Then add mlp3ds in one of two ways. Copy the source to keep the library inside your project. Install the library to share one copy between all your projects.
+```sh
+cd ..
+mkdir xor3ds && cd xor3ds
+curl -fsSL https://codeload.github.com/devkitPro/3ds-examples/tar.gz/refs/heads/master \
+    | tar -xz --strip-components=3 3ds-examples-master/templates/application
+```
+
+The folder now holds the template's `Makefile`, `README.md`, and `source/main.c`. [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/) uses this folder later.
+
+## Step 4: Add mlp3ds to the project
+
+Add mlp3ds in one of two ways. Copy the source to keep the library inside your project. Install the library to share one copy between all your projects.
 
 <Tabs>
 <TabItem label="Copy the source">
 
-1. Create an `include/` folder in `xor3ds`, and copy `include/mlp3ds.h` into it. The template Makefile already searches `include/`.
-2. Copy the `src/` folder into `xor3ds` as `source/mlp3ds/`.
-3. Add that folder to `SOURCES` in the template Makefile:
+1. Copy the header into `include/` and the library into `source/mlp3ds/`:
+
+   ```sh
+   mkdir -p include source/mlp3ds
+   cp ../mlp3ds/include/mlp3ds.h include/
+   cp ../mlp3ds/src/* source/mlp3ds/
+   ```
+
+   The template Makefile already searches `include/` for headers.
+
+2. Add the new folder to `SOURCES` in the template Makefile:
 
    ```make
    SOURCES := source source/mlp3ds
    ```
 
-The template already links `-lm`. Every library file starts with `mlp_`, so no file name clashes with yours.
+The template already links `-lm`. Every library file starts with `mlp_`, so none clashes unless your own file names start with `mlp_`.
 
 </TabItem>
 <TabItem label="Install the library">
@@ -98,7 +117,7 @@ The template already links `-lm`. Every library file starts with `mlp_`, so no f
 </TabItem>
 </Tabs>
 
-## Step 4: Build the 3DS project
+## Step 5: Build the 3DS project
 
 Run `make` in the `xor3ds` folder:
 
@@ -107,8 +126,6 @@ make
 ```
 
 The build ends with `xor3ds.3dsx` in the folder. If you copied the source, `make` also lists `mlp_graph.c`, `mlp_io.c`, `mlp_ops.c`, and `mlp_optim.c` as it compiles them. The template's `main.c` does not call mlp3ds yet. You replace it in [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/).
-
-You can include `mlp3ds.h` from C++ files as well as C files.
 
 You now have mlp3ds building on your PC and in a 3DS project.
 

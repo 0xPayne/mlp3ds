@@ -15,7 +15,9 @@ hero:
       variant: minimal
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { Code, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import xor from '@repo/examples/xor.c?raw';
+import { part } from '@docs/excerpt.js';
 import gesture from '@repo/media/gesture.gif';
 import classify from '@repo/media/classify.gif';
 import paddle from '@repo/media/paddle.gif';
@@ -28,15 +30,34 @@ import paddle from '@repo/media/paddle.gif';
 
 mlp3ds is a C99 library that builds, trains, and runs neural networks inside any 3DS program. The three apps above are examples built with it. One learns gestures from the gyroscope, one reads digits drawn on the touchscreen, and one is a paddle game whose CPU learns where your shots land.
 
-Here is what it does, and what it costs:
+## A network in six lines of C
+
+Each line adds one part of a network. This network computes XOR, the exclusive or of two bits:
+
+<Code code={part(xor, 'int x = mlp_input', 6)} lang="c" title="examples/xor.c" />
+
+Train it with a loop of 500 steps:
+
+<Code code={part(xor, 'for (int step', 5)} lang="c" />
+
+After training, the network gives the right answer for all four inputs:
+
+```
+0 xor 0 = 0  (probability 0.997)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
+```
+
+## What it does on a 3DS
 
 - It trains on the console, from samples the player gives, while your game runs. The gesture app learns three gestures from five samples of each, and its slowest frame stays at 16.7 ms.
-- It runs a network you trained on a PC with PyTorch or Keras.
+- It loads weights that PyTorch or Keras trained on a PC.
 - On an Old 3DS, the gesture app's network runs one sample in 0.082 ms, half a percent of a frame.
 - It needs only the C standard library and `libm`. The whole library is 965 lines in six files.
 
 <CardGrid>
-	<LinkCard title="What is mlp3ds" href="/mlp3ds/get-started/" description="Never trained a neural network? Start here. By the end of Get started, one trains on your 3DS." />
+	<LinkCard title="What is mlp3ds" href="/mlp3ds/get-started/" description="Never trained a neural network? Start here. By the end of Get started, a network trains on your 3DS." />
 	<LinkCard title="Installation" href="/mlp3ds/get-started/installation/" description="Add mlp3ds to your devkitPro project." />
 	<LinkCard title="API reference" href="/mlp3ds/reference/" description="Every function in mlp3ds.h." />
 </CardGrid>

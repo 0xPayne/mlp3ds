@@ -1,28 +1,41 @@
 ---
 title: "Requirements"
-description: "The tools, hardware and skills you need before you start."
+description: "The tools and hardware you need before you start, and how to check each one."
 ---
 
-This page lists what you need before you install mlp3ds. If you already build 3DS homebrew, you have most of it.
+Check each tool below before you install mlp3ds. If you already build 3DS homebrew, you have all of them. You don't need to know anything about neural networks. Get started explains each idea when it first comes up.
 
 ## For the 3DS
 
-- [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group installed. You should be able to build the devkitPro 3DS template into a `.3dsx`.
-- A 3DS that opens the Homebrew Launcher, and a way to copy files to its SD card.
+[devkitPro](https://devkitpro.org/wiki/Getting_Started), with the `3ds-dev` group installed. Check that its folder is set:
+
+```sh
+echo $DEVKITPRO
+```
+
+It prints the folder devkitPro is installed in. An empty line means devkitPro is not set up yet, so follow the devkitPro guide first. [Installation](/mlp3ds/get-started/installation/) builds the devkitPro 3DS template in Step 5, which checks the rest of devkitPro.
+
+You also need a 3DS that opens the Homebrew Launcher, and a way to copy files to its SD card.
 
 ## For your PC
 
-- A C99 compiler, such as `gcc` or `clang`, and `make`. Your first network runs on your PC before it runs on the console.
-- `git`, to download the source.
+Your first network runs on your PC before it runs on the console. You need a C99 compiler, such as `gcc` or `clang`:
 
-## Only to train with PyTorch or Keras
+```sh
+cc --version
+```
 
-- Python 3 with numpy, and PyTorch or Keras. `tools/export_mlp3.py` uses them to turn a network you trained in Python into a weight file. Skip this if your network trains on the console or in C.
+It prints the compiler's name and version, such as `Apple clang version 21.0.0`.
 
-## What you don't need
+You also need `git` to download the source:
 
-- Any knowledge of neural networks. Get started explains each idea when it first comes up.
-- Any other library. mlp3ds uses only the C standard library and `libm`, and devkitPro has both.
+```sh
+git --version
+```
+
+It prints `git version` and a number, such as `git version 2.55.0`.
+
+To train a network in Python and load it on the 3DS, you also need Python 3 with numpy, and PyTorch or Keras. [Train on a PC](/mlp3ds/technical/train-on-pc/) uses them.
 
 ## Next steps
 
