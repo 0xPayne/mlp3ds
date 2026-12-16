@@ -12,7 +12,7 @@ import { excerpt } from '@docs/excerpt.js';
 
 <img src={gif.src} height="320" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them" />
 
-The digits app reads a digit you draw on the touchscreen. When it reads one wrong, you tap the right digit, and it trains on your drawing so it reads your handwriting next time. It can also train a new network from scratch on the console. Its weights were trained on MNIST, a public set of handwritten digits, and the app carries MNIST with it.
+The digits app reads a digit you draw on the touchscreen. When it reads one wrong, you tap the right digit, and it trains on your drawing so it reads your handwriting next time. It can also train a new network from scratch on the console. The shipped weights were trained on MNIST, a public set of handwritten digits, and the app carries MNIST with it.
 
 ## What the player does
 
@@ -68,13 +68,24 @@ Training and reading both happen in the main loop, one after the other, so one g
 
 ### A correction is 10 training steps mixed with MNIST
 
+When you tap a key under the canvas, `handle_touch` passes the key's digit to `teach`:
+
+<Code code={excerpt(mainC, 'static void teach(')} lang="c" title="examples/3ds-digits/main.c" />
+
+`teach` first refuses while the app trains from scratch, when the canvas is empty, and when MNIST is missing. Then it does four things:
+
+1. It stores the 28x28 image of your drawing as a new sample in `a.lessons`, with the digit you tapped as its label. `a.lessons` holds the first 2,000 MNIST training digits, then room for 64 corrections. The 65th correction replaces the first.
+2. It calls `digits_lesson`, which trains the network on the new sample.
+3. It calls `classify`, which reads your drawing again with the new weights, so the top screen shows the new answer.
+4. It calls `save_weights`, which writes the weights to `sdmc:/3ds/mlp3ds/digits.mlp3` with `mlp_save`.
+
 Trained on your drawing alone, the network would forget the other digits. So `digits_lesson` mixes your drawing with MNIST:
 
 <Code code={excerpt(digitsC, 'void digits_lesson(')} lang="c" title="examples/3ds-digits/digits.c" />
 
-Each of the 10 steps trains on a batch of 32. Eight rows are your drawing. The other 24 are picked at random from the first 2,000 MNIST training digits and your earlier corrections. The learning rate is `5e-4`. A comment in `digits.c` says why. A higher rate forgets MNIST, and a lower one does not learn your drawing.
+Each of the 10 steps trains on a batch of 32. Eight rows are your drawing. The other 24 are picked at random from `a.lessons`, which holds the 2,000 MNIST digits and your corrections, this one included. The learning rate is `5e-4`. A comment in `digits.c` says why. A higher rate forgets MNIST, and a lower one does not learn your drawing.
 
-After each correction, the app saves the weights, so your handwriting is still there next time you open it. [Keep what the player taught](/mlp3ds/technical/save-progress/) shows how to save weights in your own program.
+Because `teach` saves after each correction, your handwriting is still there the next time you open the app. [Keep what the player taught](/mlp3ds/technical/save-progress/) shows how to save weights in your own program.
 
 ### The shipped weights were trained on a PC
 
@@ -94,7 +105,7 @@ The GIF shows the app training a new network on 55,000 MNIST digits on an Old 3D
 
 When you press X, the app loads as much of MNIST as fits in memory. It builds a new network, seeded from the system clock. Then it trains in the main loop for 28 ms of each frame. That is longer than a 16.7 ms frame, so the app draws fewer frames while it trains. You can still draw a digit to test the network as it trains.
 
-The top screen shows the epoch, the digits trained per second, the accuracy, and the loss. An epoch is one pass over every training sample. The app measures test accuracy on 1,000 MNIST digits it never trains on. On an Old 3DS, it trains at about 260 digits a second, and reaches 94.6% test accuracy after 1 epoch and 97.4% after 3.
+The top screen shows the epoch, the digits trained per second, the accuracy, and the loss. An epoch is one pass over every training sample. The app measures accuracy on 1,000 MNIST digits it never trains on. [Speed and memory](/mlp3ds/technical/speed-and-memory/#what-fits-in-a-167-ms-frame) gives the speed and accuracy it reaches on an Old 3DS.
 
 ## Build and test
 
@@ -110,7 +121,7 @@ The build copies MNIST into the app's romfs and leaves `examples/3ds-digits/mlp3
 `make test` runs [`tests/test_digits.c`](https://github.com/0xPayne/mlp3ds/blob/main/tests/test_digits.c) on a PC, with the shipped weights and the same `digits.c`. The test makes two checks:
 
 1. It draws eight digits as strokes, the way a stylus does, and checks that the network reads each one. This tests `digits_rasterize` against the look of MNIST.
-2. It teaches the network that a plus sign is a 7 with one `digits_lesson`. It passes if the plus then reads as 7 and accuracy on 2,000 MNIST test digits drops by less than one point.
+2. It teaches the network that a plus sign is a 7 with one `digits_lesson`. It passes if the plus then reads as 7 and accuracy on 2,000 MNIST test digits drops by at most one point.
 
 ## Next steps
 

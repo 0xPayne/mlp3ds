@@ -49,6 +49,7 @@ export default defineConfig({
 								'technical/embed-weights',
 								'technical/inference-only',
 								'technical/save-progress',
+								'technical/measure',
 							],
 						},
 						{
