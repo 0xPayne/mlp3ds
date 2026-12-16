@@ -108,13 +108,24 @@ float paddle_predict(paddle_net *n, const paddle_ball *launch)
     return y < top ? top : y > bottom ? bottom : y;
 }
 
-void paddle_remember(paddle_net *n, const paddle_ball *launch, float landed_y)
+static void add(paddle_net *n, float height, float travel, float landing)
 {
-    features(launch, n->launches[n->next]);
-    n->landings[n->next] = landed_y / PADDLE_FIELD_H;
+    n->launches[n->next][0] = height;
+    n->launches[n->next][1] = travel;
+    n->landings[n->next] = landing;
     n->next = (n->next + 1) % PADDLE_EXAMPLES;
     if (n->count < PADDLE_EXAMPLES)
         n->count++;
+}
+
+void paddle_remember(paddle_net *n, const paddle_ball *launch, float landed_y)
+{
+    float f[2], landing = landed_y / PADDLE_FIELD_H;
+    features(launch, f);
+    add(n, f[0], f[1], landing);
+    /* The field is the same upside down, so each rally also teaches the
+     * mirrored shot. */
+    add(n, 1 - f[0], -f[1], 1 - landing);
 }
 
 float paddle_train_step(paddle_net *n)
