@@ -1,6 +1,6 @@
 ---
 title: mlp3ds
-description: "A C99 library that builds, runs and trains neural networks inside Nintendo 3DS homebrew."
+description: "A C99 library that builds, trains, and runs neural networks inside Nintendo 3DS homebrew."
 template: splash
 hero:
   title: mlp3ds
@@ -25,22 +25,22 @@ import paddle from '@repo/media/paddle.gif';
 <div class="not-content" style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center;">
 	<img src={gesture.src} height="320" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught" />
 	<img src={classify.src} height="320" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them" />
-	<img src={paddle.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land" />
+	<img src={paddle.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU's network trains on where the shots land" />
 </div>
 
-mlp3ds is a C99 library that builds, trains, and runs neural networks inside any 3DS program. The three apps above are examples built with it. One learns gestures from the gyroscope, one reads digits drawn on the touchscreen, and one is a paddle game whose CPU learns where your shots land.
+mlp3ds is a C99 library that builds, trains, and runs neural networks inside any 3DS program. The three apps above are examples built with it. One trains on gestures from the gyroscope, one reads digits drawn on the touchscreen, and one is a paddle game whose network trains on where your shots land.
 
 ## A network in six lines of C
 
-Each line adds one part of a network. This network computes XOR, the exclusive or of two bits:
+These lines from [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) build the network and its loss. The network computes XOR, the exclusive or of two bits:
 
 <Code code={part(xor, 'int x = mlp_input', 6)} lang="c" title="examples/xor.c" />
 
-Train it with a loop of 500 steps:
+Later in the same file, the program writes the four samples into `x` and their right answers into `y`. Then it runs 500 training steps:
 
-<Code code={part(xor, 'for (int step', 5)} lang="c" />
+<Code code={part(xor, 'const float in[]', 10)} lang="c" title="examples/xor.c" />
 
-After training, the network gives the right answer for all four inputs:
+After training, the program prints the network's answer for each of the four inputs. All four are right:
 
 ```
 0 xor 0 = 0  (probability 0.997)
@@ -51,13 +51,12 @@ After training, the network gives the right answer for all four inputs:
 
 ## What it does on a 3DS
 
-- It trains on the console, from samples the player gives, while your game runs. The gesture app learns three gestures from five samples of each, and its slowest frame stays at 16.7 ms.
+- It trains on the console, from samples the player gives, while your game runs. The gesture app trains on three gestures from five samples of each, and its slowest frame stays at 16.7 ms.
 - It loads weights that PyTorch or Keras trained on a PC.
-- On an Old 3DS, the gesture app's network runs one sample in 0.082 ms, half a percent of a frame.
+- On an Old 3DS, a network the size of the gesture app's runs one sample in 0.082 ms, half a percent of a frame.
 - It needs only the C standard library and `libm`. The whole library is 965 lines in six files.
 
 <CardGrid>
-	<LinkCard title="What is mlp3ds" href="/mlp3ds/get-started/" description="Never trained a neural network? Start here. By the end of Get started, a network trains on your 3DS." />
-	<LinkCard title="Installation" href="/mlp3ds/get-started/installation/" description="Add mlp3ds to your devkitPro project." />
+	<LinkCard title="Installation" href="/mlp3ds/get-started/installation/" description="Download mlp3ds and run your first network on your PC." />
 	<LinkCard title="API reference" href="/mlp3ds/reference/" description="Every function in mlp3ds.h." />
 </CardGrid>

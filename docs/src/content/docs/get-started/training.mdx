@@ -50,11 +50,11 @@ Each sample's floats sit in one row of `points`, and its answer, a number from 0
 
 <Code code={part(rings, 'static void make_data', 10)} lang="c" />
 
-Every sample has the same number of floats, here 2. Keep the floats near 1 in size, as these are. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
+Every sample has the same number of floats, here 2. Keep the floats between about -1 and 1, as these are. Large floats give large logits from the first training step. With the inputs multiplied by 100, the first loss is 41.673 in place of 1.059. The network then gets 225 of 256 test samples right in place of 252. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
 
 The first 1,024 samples are for training. The last 256 are test samples, kept back to check the network at the end. `coord` gives the same random numbers on every computer, so your output matches this page.
 
-## How the network fits one batch
+## Build the network for one batch
 
 A batch is the samples that one training step uses. The program builds the input with one row per sample in a batch, and the labels with one column per answer:
 
@@ -78,9 +78,7 @@ After the batch is in place, the program runs one training step, and prints the 
 
 The loss node holds one float, so `mlp_data(g, loss)[0]` reads it. Each print is the loss of one batch, so it can go up between two prints, as it does at step 2500. Look at the trend over many prints.
 
-The `0.01f` is the learning rate. It sets how far each step moves the weights. The comment on `mlp_adam` in `mlp3ds.h` says "0.001 is a usual rate". With 0.001, this program's loss is still 0.318 at step 2500, and it gets 239 of 256 test samples right. With 0.01, it gets 252 right, so the program uses 0.01.
-
-Start from 0.001 for your own network. If the loss falls too slowly, raise the rate. If the loss jumps up and down instead of falling, lower it.
+The `0.01f` is the learning rate. It sets how far each step moves the weights. Start your own network at 0.01, as this program does. If the loss jumps up and down over many prints instead of falling, lower the rate.
 
 ## How it checks the test samples
 
@@ -96,13 +94,52 @@ A network can get its training samples right and still get new samples wrong. So
 
 `mlp_save` returns 0 on success. Load the file with `mlp_load` into a network built the same way, as in [Running inference](/mlp3ds/get-started/running-inference/).
 
-## Other ways to train
+## Step 2: Add a fourth ring
 
-- When the network should give a number, such as where a ball lands, train with [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.
-- To train while your game runs, see [Train while your game runs](/mlp3ds/technical/train-while-running/).
-- To train with PyTorch or Keras and load the weights on the 3DS, see [Train on a PC](/mlp3ds/technical/train-on-pc/).
+Your data sets the answers the network picks. Give it a fourth answer, for points farther than 1.2 from the center. First, copy the program:
 
-You can now train a network on your own samples, check it on samples it never trained on, and save its weights.
+```sh
+cp examples/rings.c rings4.c
+```
+
+In `rings4.c`, change `ANSWERS` to 4:
+
+```c
+#define ANSWERS 4
+```
+
+Then, in `make_data`, give the points farther than 1.2 from the center the answer 3:
+
+```c
+rings[i] = r < 0.4f ? 0 : r < 0.8f ? 1 : r < 1.2f ? 2 : 3;
+```
+
+Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude rings4.c src/*.c -lm -o rings4
+./rings4
+```
+
+You see this:
+
+```
+step    0  loss 1.455
+step  500  loss 0.378
+step 1000  loss 0.189
+step 1500  loss 0.131
+step 2000  loss 0.086
+step 2500  loss 0.192
+249 of 256 test samples right
+```
+
+`ANSWERS` sets the number of columns in the labels and in the last `mlp_dense`, so the network now picks 1 of 4 answers. The first loss is higher, 1.455 in place of 1.059, because the untrained network spreads its probabilities over 4 answers in place of 3. After training, the network gets 249 of 256 test samples right.
+
+## Train a network that gives a number
+
+When the network should give a number, such as where a ball lands, train with [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.
+
+You can now train a network on samples you choose, count how many test samples it gets right, and save its weights.
 
 ## Next steps
 

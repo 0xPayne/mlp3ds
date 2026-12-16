@@ -1,37 +1,13 @@
 ---
 title: "Your first network"
-description: "Train a small network to compute XOR on your PC, see its answers, then read the code that made them."
+description: "See what training changes in the XOR network, then read the code that builds, trains, and runs it."
 ---
 
 import { Code } from '@astrojs/starlight/components';
 import xor from '@repo/examples/xor.c?raw';
 import { part } from '@docs/excerpt.js';
 
-On this page, you train a [neural network](/mlp3ds/get-started/#a-neural-network-is-a-function-you-train) on your PC to compute XOR, and see its answers. Then you read the lines of C that made them.
-
-XOR takes two bits and gives 1 when they differ. Each row below is one sample, a set of inputs with its right answer:
-
-| First input | Second input | XOR |
-|---|---|---|
-| 0 | 0 | 0 |
-| 0 | 1 | 1 |
-| 1 | 0 | 1 |
-| 1 | 1 | 0 |
-
-## Step 1: Run the example
-
-The program is [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c), in the mlp3ds folder:
-
-<Code code={xor} lang="c" title="examples/xor.c" />
-
-From the mlp3ds folder, compile it with the library and run it:
-
-```sh
-cc -std=c99 -Iinclude examples/xor.c src/*.c -lm -o xor
-./xor
-```
-
-You see this:
+In [Installation](/mlp3ds/get-started/installation/), you ran `examples/xor.c` and it printed this:
 
 ```
 0 xor 0 = 0  (probability 0.997)
@@ -40,11 +16,35 @@ You see this:
 1 xor 1 = 0  (probability 1.000)
 ```
 
-Each line is one sample. It shows the two inputs, the answer the network picked, and the probability the network gave that answer. All four answers match the table. The program also saved the trained weights to a weight file, `xor.mlp3`.
+On this page, you see what training changed in those answers, then read the C that made them.
 
-## Step 2: Run it without training
+XOR takes two bits and gives 1 when they differ. The table lists the four samples. Each sample is a pair of inputs with its right answer:
 
-In `examples/xor.c`, change `500` in the `for` loop to `0`. Compile and run it again with the same two commands. You see this:
+| First input | Second input | XOR |
+|---|---|---|
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+
+Each line of output shows the two inputs, the answer the network picked, and the probability the network gave that answer. All four answers match the table.
+
+## Step 1: Run it without training
+
+From the mlp3ds folder, make a copy of the program that runs 0 training steps:
+
+```sh
+sed -e 's/step < 500/step < 0/' -e 's/xor\.mlp3/xor0.mlp3/' examples/xor.c > xor0.c
+```
+
+The copy, `xor0.c`, saves its weights to `xor0.mlp3`, so `examples/xor.c` and your `xor.mlp3` stay as they are. Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude xor0.c src/*.c -lm -o xor0
+./xor0
+```
+
+You see this:
 
 ```
 0 xor 0 = 0  (probability 0.500)
@@ -53,9 +53,13 @@ In `examples/xor.c`, change `500` in the `for` loop to `0`. Compile and run it a
 1 xor 1 = 0  (probability 0.864)
 ```
 
-The network answers 0 every time, so two of its four answers are wrong. Its weights are still the random values it started with. The 500 training steps are what made the answers right.
+The network answers 0 every time, so two of its four answers are wrong. Its weights are still the random values it started with. The 500 training steps made the answers right.
 
-Change `0` back to `500`, then compile and run once more. [Running inference](/mlp3ds/get-started/running-inference/) loads the `xor.mlp3` that this run saves.
+## The program
+
+This is `examples/xor.c`, the program you ran in Installation:
+
+<Code code={xor} lang="c" title="examples/xor.c" />
 
 ## How the program builds the network
 
@@ -65,21 +69,21 @@ These lines build the network:
 
 `mlp_new(42)` creates a graph. A graph holds one network, with its weights and the memory it needs. The 42 is a seed. It picks the random starting weights, so the program prints the same answers on every run.
 
-Each line after it adds a node to the graph and returns its node id, an `int`. Later calls take node ids to say which node they read:
+Each line after it adds a node to the graph and returns its node id, an `int`. The `mlp_` calls that add a node are builders. Later calls take node ids to say which node they read:
 
 - `mlp_input(g, 4, 2)` makes room for 4 samples of 2 floats each. `x` holds the samples.
 - `y` holds their labels. A label is the right answer, written one-hot. It has one float per answer, with 1 for the right answer and 0 for the other. So the label for 0 is `{1, 0}`, and the label for 1 is `{0, 1}`.
 - `mlp_dense(g, x, 8)` gives 8 numbers for each sample. Each one is the sample's floats multiplied by weights, added up, plus one more weight.
 - `mlp_relu` sets every negative number to 0. Without it, the two dense layers together would still be one weighted sum of the inputs, and no weighted sum computes XOR.
-- The second `mlp_dense` gives 2 numbers, one score for each answer. These raw scores are called logits.
-- `mlp_softmax` turns each sample's scores into probabilities that add up to 1. The program prints its answers from `probs`.
-- `mlp_softmax_xent` compares the scores with the labels in `y`. It gives the loss, one number that says how wrong the scores are. Training makes the loss smaller.
+- The second `mlp_dense` gives 2 numbers, one for each answer. The code names these raw numbers `logits`.
+- `mlp_softmax` turns each sample's logits into probabilities that add up to 1. The program prints its answers from `probs`.
+- `mlp_softmax_xent` applies a softmax to the logits and compares the result with the labels in `y`. It gives the loss, one number that says how far the probabilities are from the labels. Training makes the loss smaller.
 
-Pass `logits` to `mlp_softmax_xent`, not `probs`. It applies the softmax itself.
+**Pass `logits` to `mlp_softmax_xent`, not `probs`.** With `probs`, the softmax runs twice. The program still runs, but its loss stops falling at 0.314, even after all four answers are right. The loss then no longer tells you how well the network fits.
 
 Then the program checks for an error once:
 
-<Code code={part(xor, 'if (mlp_error(g))', 4)} lang="c" />
+<Code code={part(xor, 'if (mlp_error(g))', 5)} lang="c" />
 
 When a builder fails, for example on two shapes that don't match, the graph keeps the error message. Every later call on that graph does nothing. So one check after the last builder catches a failure in any line above it. `mlp_new` never returns `NULL`. If it can't allocate, `mlp_error` reports that too.
 
@@ -101,8 +105,6 @@ A training step does three things:
 2. `mlp_backward(g, loss)` computes which way to move each weight to make the loss smaller.
 3. `mlp_adam(g, 0.05f)` moves every weight a small amount that way. The `0.05f` is the learning rate. It sets how far each step moves the weights.
 
-In Step 2, this loop ran 0 times, so the weights stayed random.
-
 ## How it prints the answers
 
 These lines run the trained network and print one line per sample:
@@ -113,8 +115,8 @@ These lines run the trained network and print one line per sample:
 
 `mlp_save` writes the trained weights to `xor.mlp3`, and `mlp_free` frees the graph.
 
-You trained a network on your PC, saw what training changed, and read each line that did it.
+You can now build a network, train it, and read its answers.
 
 ## Next steps
 
-[Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/) trains the same network on the console.
+[Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/) trains a network of the same shape on the console.

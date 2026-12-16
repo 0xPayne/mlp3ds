@@ -3,30 +3,17 @@ title: "What is mlp3ds"
 description: "What a neural network is, and what mlp3ds does with one in a 3DS program."
 ---
 
-import { Code } from '@astrojs/starlight/components';
-import xor from '@repo/examples/xor.c?raw';
-import { part } from '@docs/excerpt.js';
-
 mlp3ds is a C99 library that builds, trains, and runs neural networks inside a 3DS program. By the end of Get started, a network trains on your console and gives the right answers.
 
 ## A neural network is a function you train
 
-A neural network takes a fixed number of floats and gives back a score for each answer you defined. The gesture app gives its network 60 gyroscope readings and gets back 3 scores, one for Nod, one for Shake, and one for Steer. The answer with the highest score is the network's answer.
+A neural network takes a fixed number of floats and gives back a probability for each answer you defined. The gesture app gives its network 60 gyroscope readings and gets back 3 probabilities, one for Nod, one for Shake, and one for Steer. The answer with the highest probability is the network's answer.
 
-Inside, a network is a few matrix multiplies and additions. These five lines build the XOR network from [Your first network](/mlp3ds/get-started/first-network/). It takes 2 floats and picks 1 of 2 answers:
+Inside, a network is a few layers. Each layer multiplies its floats by a matrix of numbers, then adds a row of numbers. Those numbers are the network's weights. [Your first network](/mlp3ds/get-started/first-network/) builds a network and explains each line.
 
-<Code code={part(xor, 'int x = mlp_input', 5)} lang="c" />
+A new network starts with random weights, so its answers are random too. Training sets the weights. You show the network samples with the right answer, such as five recordings of a Nod labeled Nod. Each training step changes the weights a little, so the probabilities move toward the right answers. After enough steps, the network gives the right answer for the samples it trained on, and for new input that looks like them.
 
-- `x` holds the 2 floats you give the network. `y` holds the right answers, which only training reads.
-- Each `mlp_dense` is one matrix multiply and one addition. It multiplies the floats by a matrix of numbers, then adds a row of numbers.
-- `mlp_relu` sets each negative number to 0. Without it, the two multiplies would work like one.
-- `mlp_softmax` turns the 2 scores into probabilities that add up to 1.
-
-The numbers in those matrices and rows are the network's weights. A new network starts with random weights, so its answers are random too.
-
-Training sets the weights. You show the network samples with the right answer, such as five recordings of a Nod labeled Nod. Each training step changes the weights a little, so the scores move toward the right answers. After enough steps, the network gives the right answer for the samples it trained on, and for new input that looks like them. The XOR network takes 500 steps.
-
-Running a trained network on new input is called inference. Your game runs the network each time it needs an answer. Your program decides what goes in and what the answers mean.
+Inference means running a trained network on new input. Your game runs the network each time it needs an answer. Your program decides what goes in and what the answers mean.
 
 ## What it does not do
 

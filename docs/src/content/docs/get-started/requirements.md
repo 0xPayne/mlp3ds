@@ -1,42 +1,42 @@
 ---
 title: "Requirements"
-description: "The tools and hardware you need before you start, and how to check each one."
+description: "What you need before you start, and how to check each one."
 ---
 
-Check each tool below before you install mlp3ds. If you already build 3DS homebrew, you have all of them. You don't need to know anything about neural networks. Get started explains each idea when it first comes up.
+If you already build 3DS homebrew, you have everything on this page. You don't need to know anything about neural networks.
 
-## For the 3DS
+## A 3DS that runs homebrew
 
-[devkitPro](https://devkitpro.org/wiki/Getting_Started), with the `3ds-dev` group installed. Check that its folder is set:
+You need a 3DS that opens the Homebrew Launcher, and a way to copy files to its SD card.
+
+## devkitPro with 3ds-dev
+
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group. Check that the 3DS library is there:
 
 ```sh
-echo $DEVKITPRO
+ls $DEVKITPRO/libctru/include/3ds.h
 ```
 
-It prints the folder devkitPro is installed in. An empty line means devkitPro is not set up yet, so follow the devkitPro guide first. [Installation](/mlp3ds/get-started/installation/) builds the devkitPro 3DS template in Step 5, which checks the rest of devkitPro.
+It prints the path of `3ds.h`. If it prints `No such file or directory`, follow the devkitPro guide first.
 
-You also need a 3DS that opens the Homebrew Launcher, and a way to copy files to its SD card.
+## A C compiler and git on your PC
 
-## For your PC
-
-Your first network runs on your PC before it runs on the console. You need a C99 compiler, such as `gcc` or `clang`:
+Your first network runs on your PC before it runs on the console. Check that you have a C compiler:
 
 ```sh
 cc --version
 ```
 
-It prints the compiler's name and version, such as `Apple clang version 21.0.0`.
-
-You also need `git` to download the source:
+It prints the compiler's name and version, such as `Apple clang version 21.0.0`. Then check `git`:
 
 ```sh
 git --version
 ```
 
-It prints `git version` and a number, such as `git version 2.55.0`.
+It prints a version, such as `git version 2.55.0`.
 
-To train a network in Python and load it on the 3DS, you also need Python 3 with numpy, and PyTorch or Keras. [Train on a PC](/mlp3ds/technical/train-on-pc/) uses them.
+Training a network in PyTorch needs more. See [Train on a PC](/mlp3ds/technical/train-on-pc/).
 
 ## Next steps
 
-Add mlp3ds to a project in [Installation](/mlp3ds/get-started/installation/).
+Download mlp3ds and run your first program in [Installation](/mlp3ds/get-started/installation/).

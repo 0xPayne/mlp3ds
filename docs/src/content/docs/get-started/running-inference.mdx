@@ -7,7 +7,7 @@ import { Code } from '@astrojs/starlight/components';
 import runXor from '@repo/examples/run_xor.c?raw';
 import { part } from '@docs/excerpt.js';
 
-Running a network that is already trained is called inference. On this page, you load the weights that [Your first network](/mlp3ds/get-started/first-network/) saved, and get the network's answers without training it again.
+Inference means running a trained network on new input. On this page, you load the weights that [Your first network](/mlp3ds/get-started/first-network/) saved, and get the network's answers without training it again.
 
 ## Step 1: Run the example
 
@@ -59,13 +59,13 @@ These lines run the network on each sample:
 
 <Code code={part(runXor, 'const float samples', 8)} lang="c" />
 
-For each sample, the program writes the 2 floats through `mlp_data` and calls `mlp_forward` with the softmax node. `mlp_forward` runs every node from the input up to the node you name. Then `probs` holds the probabilities, one for each answer, and they add up to 1. `mlp_argmax(g, probs, 0)` returns the column with the largest probability in row 0. That column is the answer the network picked.
+The program writes each sample and calls `mlp_forward`, as `examples/xor.c` did. The input has one row, so each answer is in row 0, and `mlp_argmax(g, probs, 0)` reads it.
 
-You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. Nothing allocates memory after the network is built.
+You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. `mlp_forward` never allocates memory.
 
 ## On a 3DS
 
-On a 3DS, `mlp_load` reads a weight file from the SD card or romfs in the same way. To put the weights inside the `.3dsx` instead, load them from memory with `mlp_load_mem`, as [`examples/3ds-embedded/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-embedded/main.c) does. Its `data/xor.bin` is a copy of `xor.mlp3`. The devkitPro template turns each file `data/NAME.bin` into an array named `NAME_bin` and its size, `NAME_bin_size`, declared in `NAME_bin.h`. [Build the weights into your program](/mlp3ds/technical/embed-weights/) shows the setup.
+On the console, [build the weights into your program](/mlp3ds/technical/embed-weights/), or [load them from the app's romfs](/mlp3ds/technical/train-on-pc/#in-the-apps-romfs).
 
 A program that only runs a network can build mlp3ds with `-DMLP3DS_NO_TRAINING` to [leave out the training code](/mlp3ds/technical/inference-only/).
 
