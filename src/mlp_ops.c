@@ -17,11 +17,16 @@ static int check_inputs(mlp_graph *g, int a, int b)
 {
     if (g->err)
         return 0;
-    if (!mlp__valid(g, a) || (b != -1 && !mlp__valid(g, b))) {
+    if (!mlp__valid(g, a) || !mlp__valid(g, b)) {
         mlp__fail(g, "invalid node id");
         return 0;
     }
     return 1;
+}
+
+static int check_input(mlp_graph *g, int x)
+{
+    return check_inputs(g, x, x);
 }
 
 /*
@@ -164,7 +169,7 @@ static const struct {
 /* A node shaped like x, for an op applied to each number or each row */
 static int activation(mlp_graph *g, mlp_op op, int x)
 {
-    if (!check_inputs(g, x, -1))
+    if (!check_input(g, x))
         return -1;
     return mlp__push(g, op, x, -1, NODE(x)->cap, NODE(x)->cols);
 }
@@ -339,7 +344,7 @@ static void mse_backward(mlp_graph *g, mlp_node *loss)
 
 int mlp_dense(mlp_graph *g, int x, int units)
 {
-    if (!check_inputs(g, x, -1))
+    if (!check_input(g, x))
         return -1;
     int fan_in = NODE(x)->cols;
     int w = mlp_param(g, fan_in, units);

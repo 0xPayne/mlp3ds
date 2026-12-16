@@ -74,8 +74,9 @@ int    mlp_argmax(const mlp_graph *g, int node, int row);
 /* Training. Build with -DMLP3DS_NO_TRAINING to leave it out: graphs then
  * keep only their values, about a quarter of the memory for the params. */
 #ifndef MLP3DS_NO_TRAINING
-/* Fill the grads of every node up to `loss`, which must be 1x1. It clears
- * the old grads first, so there is nothing to zero between steps. */
+/* Fill the grads of every node up to `loss`, which must be a 1x1 node
+ * computed by an op, not an input or param. It clears the old grads first,
+ * so there is nothing to zero between steps. */
 void mlp_backward(mlp_graph *g, int loss);
 /* Adam with beta1 0.9, beta2 0.999. 0.001 is a usual rate. */
 void mlp_adam(mlp_graph *g, float lr);

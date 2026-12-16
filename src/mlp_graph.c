@@ -153,6 +153,10 @@ void mlp_backward(mlp_graph *g, int loss)
         mlp__fail(g, "backward needs a 1x1 loss node");
         return;
     }
+    if (g->nodes[loss].op == OP_INPUT || g->nodes[loss].op == OP_PARAM) {
+        mlp__fail(g, "backward needs a computed loss, not an input or param");
+        return;
+    }
     for (int i = 0; i <= loss; i++) {
         mlp_node *n = &g->nodes[i];
         if (n->grad)
