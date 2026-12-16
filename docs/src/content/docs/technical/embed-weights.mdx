@@ -1,0 +1,56 @@
+---
+title: "Build the weights into your program"
+description: "How to ship trained weights inside your program so the app needs no weight file."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import embedded from '@repo/examples/3ds-embedded/main.c?raw';
+
+At the end of this guide, your `.3dsx` carries its trained weights inside it. The program loads them from memory with `mlp_load_mem`, with no romfs and no SD card.
+
+## Step 1: Put the weight file in `data/`
+
+Take a weight file that `mlp_save` or `export` wrote, as in [Train on a PC](/mlp3ds/technical/train-on-pc/). Rename it to end in `.bin`, and put it in the `data/` folder of your devkitPro template project, such as `data/net.bin`.
+
+The template turns each `data/NAME.bin` into two names, declared in `NAME_bin.h`:
+
+- `NAME_bin`, the bytes of the file
+- `NAME_bin_size`, the number of bytes
+
+[`examples/3ds-embedded`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-embedded) has `data/xor.bin`, the file [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) saves after it trains on a PC. Its names are `xor_bin` and `xor_bin_size`.
+
+## Step 2: Include the header
+
+Include the header the template made, next to `mlp3ds.h`:
+
+```c
+#include "mlp3ds.h"
+#include "xor_bin.h"
+```
+
+## Step 3: Build the network and load the weights
+
+Build the same network that saved the weights, then pass the bytes to `mlp_load_mem`:
+
+```c
+mlp_graph *g = mlp_new(1);
+int x = mlp_input(g, 4, 2);
+int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2));
+if (mlp_error(g) || mlp_load_mem(g, xor_bin, xor_bin_size) != 0) {
+    printf("could not load the weights\n");
+    mlp_free(g);
+    return;
+}
+```
+
+`mlp_load_mem` returns 0 on success and -1 on failure. It needs exactly `xor_bin_size` bytes, at any alignment. The XOR network trained with a label input and a loss, and this one leaves both out. Neither holds weights, so the file still loads.
+
+Here is the complete program. It runs the network on the four XOR inputs and prints the answers on the top screen:
+
+<Code code={embedded} lang="c" title="examples/3ds-embedded/main.c" />
+
+Your program now ships with its weights and loads them in one call.
+
+## Next steps
+
+[Leave out the training code](/mlp3ds/technical/inference-only/) cuts the memory of a program that only runs its network. `examples/3ds-embedded` builds that way.

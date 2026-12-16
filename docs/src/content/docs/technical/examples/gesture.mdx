@@ -1,0 +1,105 @@
+---
+title: "Gesture app"
+description: "How the gesture example learns gyroscope gestures from five examples each."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import gif from '@repo/media/gesture.gif';
+import gestureC from '@repo/examples/3ds-gesture/gesture.c?raw';
+import mainC from '@repo/examples/3ds-gesture/main.c?raw';
+import { excerpt } from '@docs/excerpt.js';
+
+<img src={gif.src} height="320" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught" />
+
+The gesture app learns motions of the console from the player. You teach it three gestures by moving the console. Then you make one, and it names the gesture, or answers "Not one I know" for a motion you never taught. The network trains on the console while the app runs, from five examples of each gesture, and the app's slowest frame stays at 16.7 ms.
+
+## What the player does
+
+The top screen shows a card for each gesture, with a hint for how to make it. Nod says "Tip the top away", Shake says "Twist left, right", and Steer says "Turn like a wheel".
+
+1. Pick a gesture with the D-pad.
+2. Hold A, make the gesture, and let go of A. The app asks for five examples of each gesture, and it starts training once each gesture has two.
+3. Hold B, make a gesture, and let go of B. The app names the gesture and shows how sure the network is, or answers "Not one I know".
+
+The bottom screen shows the gyroscope readings, the training step, and the loss. A motion that never turns faster than 60 degrees a second gets "It hardly turned", because the gyroscope measures turning, not moving.
+
+## Try it on a 3DS
+
+Download `mlp3ds-gesture.3dsx` from the [releases](https://github.com/0xPayne/mlp3ds/releases). Put it in `sdmc:/3ds/` and open it from the Homebrew Launcher.
+
+## How it uses the library
+
+The app is three files in [`examples/3ds-gesture`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-gesture):
+
+- [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) builds, trains, and runs the network, and turns a recording into inputs. It has no 3DS calls.
+- [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/main.c) reads the gyroscope, runs the training thread, and handles the buttons.
+- [`ui.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/ui.c) draws both screens.
+
+The network is 60-32-3. It takes 60 floats, has 32 hidden ReLU units, and gives one output per gesture. `gesture_net_build` builds it, with as many rows as the batch it is given:
+
+<Code code={excerpt(gestureC, 'int gesture_net_build(')} lang="c" title="examples/3ds-gesture/gesture.c" />
+
+Each job in the app uses a few library calls:
+
+| Job | Calls | Function |
+|---|---|---|
+| Build a network | `mlp_new`, `mlp_input`, `mlp_dense`, `mlp_relu`, `mlp_softmax`, `mlp_softmax_xent`, `mlp_error` | `gesture_net_build` |
+| Take one training step | `mlp_data`, `mlp_forward`, `mlp_backward`, `mlp_adam` | `gesture_train_step` |
+| Hand the weights to the main loop | `mlp_copy_params` | `publish` in `main.c` |
+| Name a motion | `mlp_data`, `mlp_forward`, `mlp_argmax` | `gesture_classify` |
+| Quit | `mlp_free` | `main` in `main.c` |
+
+`gesture_features` turns a recording into the 60 inputs. It drops the still frames before and after the motion. It resamples what is left to 20 steps of three axes. Then it divides the 60 floats by their RMS, so a small turn and a large turn of the same shape give the same inputs. [Feed it your own input](/mlp3ds/technical/your-own-input/) explains why inputs need this scaling.
+
+## Design choices
+
+### Training runs on a thread below the main loop
+
+The main loop reads the gyroscope and draws every frame. Training runs on a second thread, one priority step below the main loop. On the 3DS, a larger number is a lower priority, so the thread starts at the main thread's priority plus one. The training thread runs while the main loop waits for the screen, so it never delays a frame.
+
+Each new example starts a round of 300 training steps that includes it. Each step trains on 16 examples drawn at random. The step trims up to a tenth off either end of each example, so the network also sees gestures started early or late.
+
+### Two graphs, and a copy every 25 steps
+
+The app builds the network twice, with the same seed. The training thread owns `train`, with 16 rows. The main loop names motions with `infer`, with 1 row. The two threads use their graphs at the same time, so they can't share one graph with `mlp_set_batch`.
+
+Every 25 training steps, the thread copies the weights from `train` to `infer` with `mlp_copy_params`. It holds a lock during the copy, and the main loop holds the same lock while it uses `infer`:
+
+<Code code={excerpt(mainC, 'static void publish(')} lang="c" title="examples/3ds-gesture/main.c" />
+
+The thread holds the lock only for the copy. Training steps run outside the lock, on the thread's own copy of the examples:
+
+<Code code={excerpt(mainC, 'static void train_thread(')} lang="c" title="examples/3ds-gesture/main.c" />
+
+### "Not one I know" at distance 1.0
+
+The network's probabilities always add up to 1, so it always picks one of its three gestures, even for a motion it never saw. The app needs a second test to answer "none of these".
+
+`gesture_distance` compares the motion with the taught examples of the gesture the network picked. It returns the RMS difference between the motion's 60 inputs and those of the nearest example. The inputs have an RMS of 1, so the distance is near 0 for another repeat of the gesture. It is about 1.4 for a motion unlike any example, and 2 for the gesture done backwards. Above 1.0, the app answers "Not one I know". The limit is `GESTURE_MAX_DISTANCE` in [`gesture.h`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.h).
+
+### The network code has no 3DS calls
+
+`gesture.c` uses only the C standard library and mlp3ds. `main.c` holds every 3DS call. That split lets `make test` run the app's network code on a PC.
+
+## Build and test
+
+Build the app with devkitPro, from the repository root:
+
+```sh
+make -C examples/3ds-gesture
+```
+
+The build leaves `examples/3ds-gesture/mlp3ds-gesture.3dsx`.
+
+`make test` runs [`tests/test_gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/tests/test_gesture.c) on a PC, with the same `gesture.c`. The test makes up gyroscope recordings with noise, drift, and an uneven tempo, the way a hand moves:
+
+1. It trains a 16-row network for 300 steps on five recordings of each gesture.
+2. It copies the weights into a 1-row network with `mlp_copy_params`, as the app does.
+3. It makes 60 new recordings of the taught gestures. It also makes 60 of five motions it never taught, such as a single shake and a nod towards you.
+4. It passes if at least 9 in 10 taught gestures get the right name, and at least 9 in 10 untaught motions get "Not one I know".
+
+The test also checks that moving the console without turning it never counts as a gesture.
+
+## Next steps
+
+Read [Train while your game runs](/mlp3ds/technical/train-while-running/) to add a training thread to your own program.

@@ -1,0 +1,93 @@
+---
+title: "Paddle app"
+description: "How the paddle example's CPU player learns where your shots land."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import gif from '@repo/media/paddle.gif';
+import paddleC from '@repo/examples/3ds-paddle/paddle.c?raw';
+import { excerpt } from '@docs/excerpt.js';
+
+<img src={gif.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land" />
+
+The paddle app is a paddle game against a CPU that knows no physics. Each time you hit the ball, the CPU asks its network where the ball will reach its side, and moves there. At first it guesses wrong. Each rally it watches becomes a training sample. In `make test`, the CPU reaches 90% of shots after 20 to 50 rallies. The GIF shows 70 rallies, sped up 8 times.
+
+## What the player does
+
+1. Press A to start. Every serve comes towards you, so every rally starts with your shot.
+2. Move your paddle with the Circle Pad or the D-pad. A hit near the end of your paddle sends the ball off at a steeper angle.
+3. Watch the bottom screen. Each ball you hit back adds a bar that shows how far off the CPU's guess was. A line marks the paddle's reach. A bar is green when the CPU hit the ball back, and pink when it missed.
+
+Press Y to make the CPU forget everything and start again from a new network.
+
+## Try it on a 3DS
+
+Download `mlp3ds-paddle.3dsx` from the [releases](https://github.com/0xPayne/mlp3ds/releases). Put it in `sdmc:/3ds/` and open it from the Homebrew Launcher.
+
+## How it uses the library
+
+The app is three files in [`examples/3ds-paddle`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-paddle):
+
+- [`paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) moves the ball, and builds, trains, and runs the network. It has no 3DS calls.
+- [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/main.c) runs the game loop, reads the controls, and trains the network each frame.
+- [`ui.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/ui.c) draws both screens.
+
+The other two examples pick an answer. This one gives a number, so its network ends at `mlp_dense` with no softmax, and `mlp_mse` trains it. The network is 2-64-1:
+
+<Code code={excerpt(paddleC, 'int paddle_net_build(')} lang="c" title="examples/3ds-paddle/paddle.c" />
+
+The two inputs describe the ball as it leaves your paddle. The first is its height. The second is how far it would travel up or down on its way across if there were no walls. Both are divided by the field's height, so they stay near 1. The output is the height where the ball reaches the CPU's side, divided the same way. The walls are not in the inputs, so the network learns the bounces from the rallies it sees.
+
+Each job in the app uses a few library calls:
+
+| Job | Calls | Function |
+|---|---|---|
+| Build the network | `mlp_new`, `mlp_input`, `mlp_dense`, `mlp_relu`, `mlp_mse`, `mlp_error` | `paddle_net_build` |
+| Guess where the ball will arrive | `mlp_set_batch`, `mlp_data`, `mlp_forward` | `paddle_predict` |
+| Take one training step | `mlp_data`, `mlp_set_batch`, `mlp_forward`, `mlp_backward`, `mlp_adam` | `paddle_train_step` |
+| Forget, then quit | `mlp_free` | `paddle_net_free` |
+
+## Design choices
+
+### Each rally is a training sample
+
+When you hit the ball, the app keeps a copy of the ball as it left your paddle and asks the network for a guess. The CPU paddle moves towards the guess. When the ball reaches the CPU's side, hit or missed, the height where it arrived is the right answer. `paddle_remember` stores the launch and that height as a new sample.
+
+### Each rally also teaches its mirror image
+
+The field is the same upside down. Take a shot from height `h` that travels `t` and arrives at `y`. Its mirror shot starts from `1 - h`, travels `-t`, and arrives at `1 - y`. `paddle_remember` stores both, so each rally gives two samples:
+
+<Code code={excerpt(paddleC, 'void paddle_remember(')} lang="c" title="examples/3ds-paddle/paddle.c" />
+
+### Four training steps a frame, in the main loop
+
+The network is small, so the app trains it in the main loop, with no thread. After each rally, it runs 400 training steps, four in each frame.
+
+### 16 samples from the last 128
+
+The CPU keeps the last 128 samples, which is 64 rallies with their mirror images. When it holds 128, each new sample replaces the oldest. Each training step uses 16 samples picked at random from the ones it holds. So a step costs the same however many samples the CPU keeps:
+
+<Code code={excerpt(paddleC, 'float paddle_train_step(')} lang="c" title="examples/3ds-paddle/paddle.c" />
+
+## Build and test
+
+Build the app with devkitPro, from the repository root:
+
+```sh
+make -C examples/3ds-paddle
+```
+
+The build leaves `examples/3ds-paddle/mlp3ds-paddle.3dsx`.
+
+`make test` runs [`tests/test_paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/tests/test_paddle.c) on a PC, with the same `paddle.c`:
+
+1. It checks that the game's ball physics and `paddle_landing`, the right answer the test grades against, agree on 100 shots.
+2. It plays rallies from random shots, with 400 training steps after each one.
+3. Every 10 rallies, it counts how many of 200 new shots the CPU would reach.
+4. It passes if the untrained CPU reaches fewer than half, and the CPU reaches 90% of shots within 100 rallies.
+
+Over 10 seeds, the CPU took 20 to 50 rallies to reach 90%.
+
+## Next steps
+
+Read [Train while your game runs](/mlp3ds/technical/train-while-running/) to train a network inside your own game.

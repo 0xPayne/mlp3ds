@@ -14,7 +14,7 @@ export default defineConfig({
 	site: 'https://0xpayne.github.io',
 	base: '/mlp3ds',
 	vite: {
-		resolve: { alias: { '@repo': repo } },
+		resolve: { alias: { '@repo': repo, '@docs': fileURLToPath(new URL('./src', import.meta.url)) } },
 		server: { fs: { allow: [repo] } },
 	},
 	integrations: [

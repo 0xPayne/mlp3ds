@@ -1,0 +1,117 @@
+---
+title: "Installation"
+description: "How to get mlp3ds into your project, on a PC and in a 3DS build."
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+By the end of this page, you have the mlp3ds source on your PC and a 3DS project that builds with the library in it.
+
+## Step 1: Download the source
+
+Clone the repository:
+
+```sh
+git clone https://github.com/0xPayne/mlp3ds.git
+cd mlp3ds
+```
+
+The folder has the header in `include/mlp3ds.h` and the library in `src/`.
+
+## Step 2: Build a program on your PC
+
+Save this program as `check.c` in the `mlp3ds` folder:
+
+```c
+#include <stdio.h>
+#include "mlp3ds.h"
+
+int main(void)
+{
+    mlp_graph *g = mlp_new(42);
+    printf("mlp3ds %s: %s\n", MLP3DS_VERSION, mlp_error(g) ? mlp_error(g) : "ready");
+    mlp_free(g);
+    return 0;
+}
+```
+
+Compile it with the library's source files, then run it:
+
+```sh
+cc -std=c99 -Iinclude check.c src/*.c -lm -o check
+./check
+```
+
+It prints the library's version:
+
+```
+mlp3ds 0.5.0: ready
+```
+
+Every mlp3ds program builds on a PC this way. Pass your own `.c` files, `src/*.c`, `-Iinclude`, and `-lm`.
+
+## Step 3: Add mlp3ds to a 3DS project
+
+Copy the [devkitPro 3DS template](https://github.com/devkitPro/3ds-examples/tree/master/templates/application) to a new folder named `xor3ds`. [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/) uses this folder later.
+
+Then add mlp3ds in one of two ways. Copy the source to keep the library inside your project. Install the library to share one copy between all your projects.
+
+<Tabs>
+<TabItem label="Copy the source">
+
+1. Create an `include/` folder in `xor3ds`, and copy `include/mlp3ds.h` into it. The template Makefile already searches `include/`.
+2. Copy the `src/` folder into `xor3ds` as `source/mlp3ds/`.
+3. Add that folder to `SOURCES` in the template Makefile:
+
+   ```make
+   SOURCES := source source/mlp3ds
+   ```
+
+The template already links `-lm`. Every library file starts with `mlp_`, so no file name clashes with yours.
+
+</TabItem>
+<TabItem label="Install the library">
+
+1. Download `mlp3ds-3ds.tar.gz` from the latest [release](https://github.com/0xPayne/mlp3ds/releases), and unpack it into devkitPro's portlibs:
+
+   ```sh
+   tar -xzf mlp3ds-3ds.tar.gz -C $DEVKITPRO/portlibs/3ds
+   ```
+
+   Or run `make install-3ds` in the `mlp3ds` folder. It builds the library and copies it to the same place.
+
+2. Check that the library is there:
+
+   ```sh
+   ls $DEVKITPRO/portlibs/3ds/lib/libmlp3ds*
+   ```
+
+   You see `libmlp3ds.a` and `libmlp3ds-infer.a`. The second one leaves out the training code, for programs that only run a network. [Leave out the training code](/mlp3ds/technical/inference-only/) explains when to use it.
+
+3. Change two lines of the template Makefile:
+
+   ```make
+   LIBS	:= -lmlp3ds -lctru -lm
+   LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
+   ```
+
+</TabItem>
+</Tabs>
+
+## Step 4: Build the 3DS project
+
+Run `make` in the `xor3ds` folder:
+
+```sh
+make
+```
+
+The build ends with `xor3ds.3dsx` in the folder. If you copied the source, `make` also lists `mlp_graph.c`, `mlp_io.c`, `mlp_ops.c`, and `mlp_optim.c` as it compiles them. The template's `main.c` does not call mlp3ds yet. You replace it in [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/).
+
+You can include `mlp3ds.h` from C++ files as well as C files.
+
+You now have mlp3ds building on your PC and in a 3DS project.
+
+## Next steps
+
+Build and train a network on your PC in [Your first network](/mlp3ds/get-started/first-network/).
