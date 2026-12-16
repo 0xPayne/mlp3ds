@@ -42,13 +42,16 @@ int gesture_net_build(gesture_net *net, int batch, uint32_t seed);
 #define GESTURE_MOTION 0.2f
 
 /* The motion in e resampled to GESTURE_STEPS and divided by its RMS, so a
- * small and a large turn of the same shape look alike. */
-void gesture_features(const gesture_example *e, float *out);
+ * small and a large turn of the same shape look alike. 0 on success, or -1
+ * and out unchanged if e has fewer than GESTURE_FRAMES_MIN frames or more
+ * than GESTURE_FRAMES_MAX. */
+int gesture_features(const gesture_example *e, float *out);
 
 /* How far e is from the taught examples of gesture `label`: the RMS
  * difference between its features and those of the nearest one. Features
  * have an RMS of 1, so this is near 0 for another repeat of the gesture,
  * about 1.4 for a motion unlike any example and 2 for one done backwards.
+ * INFINITY if gesture_features fails on e.
  * The network's p cannot say this: its probabilities always share 1 between
  * the gestures. */
 float gesture_distance(const gesture_example *ex, int count,
@@ -66,12 +69,13 @@ int gesture_ready(const gesture_example *ex, int count);
 
 /* One Adam step on a batch drawn from ex, each example with up to a tenth
  * trimmed off either end so the network sees gestures started early or late.
- * Returns the batch's loss. */
+ * Every example in ex must be one gesture_features accepts. Returns the
+ * batch's loss. */
 float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
                          uint32_t *rng);
 
 /* The most likely gesture for e, and its probability in *p, from a net built
- * with a batch of 1. */
+ * with a batch of 1. -1 if gesture_features fails on e. */
 int gesture_classify(gesture_net *net, const gesture_example *e, float *p);
 
 #endif

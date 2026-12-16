@@ -96,6 +96,19 @@ int main(void)
         return 1;
     }
 
+    /* A tap of the button records too few frames to name a gesture. */
+    gesture_example tap = teach[0];
+    for (int frames = 0; frames < GESTURE_FRAMES_MIN; frames++) {
+        float p;
+        tap.frames = frames;
+        if (gesture_classify(&infer, &tap, &p) != -1
+            || gesture_distance(teach, GESTURE_CLASSES * TEACH, &tap, 0)
+               <= GESTURE_MAX_DISTANCE) {
+            fprintf(stderr, "a recording of %d frames was named\n", frames);
+            return 1;
+        }
+    }
+
     uint32_t seed = 3;
     float loss = 0;
     for (int step = 0; step < STEPS; step++)

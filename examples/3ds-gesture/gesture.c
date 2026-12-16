@@ -59,22 +59,25 @@ static void resample(const gesture_example *e, int start, int end, float *out)
         out[j] *= scale;
 }
 
-void gesture_features(const gesture_example *e, float *out)
+int gesture_features(const gesture_example *e, float *out)
 {
+    if (e->frames < GESTURE_FRAMES_MIN || e->frames > GESTURE_FRAMES_MAX)
+        return -1;
     int start, end;
     motion(e, &start, &end);
     resample(e, start, end, out);
+    return 0;
 }
 
 float gesture_distance(const gesture_example *ex, int count,
                           const gesture_example *e, int label)
 {
     float f[GESTURE_FEATURES], g[GESTURE_FEATURES], best = INFINITY;
-    gesture_features(e, f);
+    if (gesture_features(e, f))
+        return INFINITY;
     for (int i = 0; i < count; i++) {
-        if (ex[i].label != label)
+        if (ex[i].label != label || gesture_features(&ex[i], g))
             continue;
-        gesture_features(&ex[i], g);
         float sum = 0.0f;
         for (int j = 0; j < GESTURE_FEATURES; j++)
             sum += (f[j] - g[j]) * (f[j] - g[j]);
@@ -136,7 +139,8 @@ float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
 
 int gesture_classify(gesture_net *net, const gesture_example *e, float *p)
 {
-    gesture_features(e, mlp_data(net->g, net->x));
+    if (gesture_features(e, mlp_data(net->g, net->x)))
+        return -1;
     mlp_forward(net->g, net->probs);
     int best = mlp_argmax(net->g, net->probs, 0);
     *p = mlp_data(net->g, net->probs)[best];
