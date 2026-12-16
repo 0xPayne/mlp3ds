@@ -15,7 +15,7 @@ Every way of turning input into floats follows these rules:
 
 - **Use one function to make the floats.** Call it for the samples you train on and for the input you run the network on. Floats made two different ways don't match, and the network gives wrong answers.
 - Give every sample the same number of floats. The count is the second number you pass to `mlp_input`. Resample input that varies in length, such as a motion that lasts half a second or two seconds.
-- Keep every float between about -1 and 1. Divide each reading by a size that brings it there, such as the width of the screen. You can also divide by the RMS of a recording, the square root of the mean of its squared values.
+- Keep every float near 1 in size or smaller. Divide each reading by a size that brings it there, such as the width of the screen. You can also divide by the RMS of a recording, the square root of the mean of its squared values.
 
 ## Step 1: Turn your input into floats
 
@@ -53,15 +53,19 @@ Follow the case closest to your input.
        read_gyro(&rec);
    ```
 
-6. Build your network's input with `GESTURE_FEATURES` floats, which is 60. When the player lets go of the button, write the recording into it:
+6. Build your network's input with `GESTURE_FEATURES` floats, which is 60. When the player lets go of the button, write the recording into it, and check what `gesture_features` returns:
 
    ```c
-   gesture_features(&rec, mlp_data(g, x));
+   if (gesture_features(&rec, mlp_data(g, x)) == 0) {
+       /* run the network, or keep rec as a sample */
+   }
    ```
+
+   `gesture_features` returns -1 for a recording under `GESTURE_FRAMES_MIN` frames, which is 15 frames or a quarter of a second. A tap of the button gives one. For such a recording, the input keeps its old floats. Don't run the network on it, and don't keep it as a sample.
 
    [How the gesture app uses the library](/mlp3ds/technical/examples/gesture/#how-it-uses-the-library) explains what `gesture_features` does to the recording.
 
-To check the floats, print their RMS. It is 1 for every recording that turned:
+To check the floats, print their RMS. It is 1, because `gesture_features` divides the floats by their RMS:
 
 ```c
 float *in = mlp_data(g, x), sum = 0.0f;
@@ -136,7 +140,14 @@ A network that picks an answer always picks one, even for input unlike any sampl
 
 <Code code={excerpt(gestureC, 'float gesture_distance(')} lang="c" title="examples/3ds-gesture/gesture.c" />
 
-For other input, change `GESTURE_FEATURES` and `gesture_features` to your own count and function.
+It returns `INFINITY` when `gesture_features` returns -1, so a tap counts as "none of these".
+
+For other input, keep the floats of each sample instead of the recording, and compare them the same way:
+
+- From the touchscreen, keep the 784 floats that `digits_rasterize` gives. Use `DIGITS_PIXELS` in place of `GESTURE_FEATURES`.
+- From game state, keep the floats that your own function gives, such as the 2 from the paddle app's `features`. Use their count in place of `GESTURE_FEATURES`.
+
+Then follow these steps for every kind of input:
 
 1. Print the distances for inputs you know match an answer.
 2. Print the distances for inputs you know match none.

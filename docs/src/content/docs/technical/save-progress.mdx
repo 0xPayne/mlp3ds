@@ -23,7 +23,7 @@ It saves with `save_weights`, where `a.g` is the app's graph and `say` shows a m
 
 `mkdir` comes from `<sys/stat.h>`. `mlp_save` returns 0 on success and -1 on failure.
 
-The digit app calls `save_weights` after each correction the player teaches it. It also calls it when training stops, and at exit while training runs.
+Save after each training session and at exit.
 
 After a save, the file is on the SD card at `sdmc:/3ds/mlp3ds/digits.mlp3`. Its size is `mlp_save_size(g)` bytes, 407,124 for the digit network.
 
