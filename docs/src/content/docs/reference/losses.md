@@ -92,7 +92,7 @@ int loss = mlp_mse(g, pred, target);
 
 ### The loss turns into NaN
 
-The learning rate is too high. Each step moves the weights too far, so the loss grows until it reaches `inf`, and the step after that makes it `nan`. Every later step gives `nan` too.
+The learning rate is too high for `mlp_sgd`. Each step moves the weights too far, so the loss grows until it reaches `inf` and then turns into `nan`. Every later step gives `nan` too. In tests, this happened with `mlp_sgd` and `mlp_mse`. With `mlp_softmax_xent`, or with `mlp_adam`, a rate that is too high makes the loss grow but stay finite.
 
 Free the graph, build a new one, and train with a rate 10 times lower. With `mlp_sgd`, loading saved weights into the same graph isn't enough, because the velocity it keeps in the graph is `nan` too.
 

@@ -47,7 +47,7 @@ Before you have 16 samples, train on the ones you have. `count` is the number of
 
 ```c
 if (count > 0) {
-    mlp_set_batch(g, count < 16 ? count : 16);
+    mlp_set_batch(g, count);
     mlp_forward(g, loss);
     mlp_backward(g, loss);
     mlp_adam(g, 0.01f);
