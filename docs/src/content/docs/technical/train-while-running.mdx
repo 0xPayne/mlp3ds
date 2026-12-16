@@ -1,0 +1,94 @@
+---
+title: "Train while your game runs"
+description: "How to train a network on the console while the game keeps every frame."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import mainC from '@repo/examples/3ds-gesture/main.c?raw';
+import paddleMain from '@repo/examples/3ds-paddle/main.c?raw';
+import { part, excerpt } from '@docs/excerpt.js';
+
+At the end of this guide, your game trains a network on the console while it runs at 60 fps. [`examples/3ds-gesture`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-gesture) trains this way, and its slowest frame on an Old 3DS stays at 16.7 ms.
+
+First, choose where training runs. Multiply the training steps you want in each frame by the time of one step. Compare the result with the time your game leaves free in each 16.7 ms frame.
+
+- If the result fits, train in the main loop. Go to [Train in the main loop instead](#train-in-the-main-loop-instead).
+- If the result doesn't fit, train on a thread below the main loop. Follow steps 1 to 6.
+
+On an Old 3DS, one training step on 16 samples takes 0.30 ms for a 2-8-2 network, 4.0 ms for 60-32-3, and 152 ms for 784-128-10. Four steps of the 2-8-2 network take 1.2 ms. One step of the 784-128-10 network is longer than nine frames, so it needs a thread. [Speed and memory](/mlp3ds/technical/speed-and-memory/) has the full table.
+
+## Step 1: Build the network twice
+
+Build two graphs with the same layers. The training thread uses one, built for 16 samples at a time. The main loop runs the other, built for 1 sample. The gesture app calls them `train` and `infer`, and `BATCH` is 16:
+
+<Code code={part(mainC, 'if (gesture_net_build(&train', 2)} lang="c" title="examples/3ds-gesture/main.c" />
+
+Later, `mlp_copy_params` copies the weights from `train` to `infer`. It needs both graphs to have weights of the same shapes in the same order. Their batch sizes can differ.
+
+## Step 2: Start a training thread one step below the main loop
+
+On the 3DS, a larger priority number is a lower priority. Read the main thread's priority, and start the training thread at that number plus 1:
+
+<Code code={part(mainC, 's32 prio = 0x30;', 5)} lang="c" title="examples/3ds-gesture/main.c" />
+
+`prio` starts at `0x30` in case `svcGetThreadPriority` fails. The thread gets a 64 KB stack. It runs while the main loop waits for the screen, so it never delays a frame.
+
+## Step 3: Hand new samples to the thread
+
+Keep the samples in a struct that both threads share. Give the training thread its own array to copy them into:
+
+<Code code={part(mainC, '/* Shared between the main loop', 16)} lang="c" title="examples/3ds-gesture/main.c" />
+
+The `LightLock` guards the samples and `infer`. The `LightEvent` wakes the thread. Set them up once with `LightLock_Init(&shared.lock)` and `LightEvent_Init(&shared.wake, RESET_ONESHOT)`.
+
+`generation` and `quit` are `volatile` because the training thread reads them without the lock, on every training step. `volatile` makes the compiler read them from memory each time, so the thread sees a change the main loop makes.
+
+When the player adds a sample, add it under the lock, then signal the event:
+
+<Code code={part(mainC.slice(mainC.indexOf('button == KEY_A')), 'LightLock_Lock(&shared.lock);', 7)} lang="c" title="examples/3ds-gesture/main.c" />
+
+`generation` goes up with each new sample. The thread uses it in step 4 to notice the new sample.
+
+## Step 4: Train, and copy the weights every 25 steps
+
+The thread trains in rounds. A round is 300 training steps, `ROUND_STEPS`, on every sample the thread has.
+
+The thread waits for the event, then copies the samples into `local` under the lock. It trains on `local`, so it holds the lock only while it copies. If `generation` changes during a round, the thread ends the round. The event the new sample signaled then starts a round that includes it:
+
+<Code code={excerpt(mainC, 'static void train_thread(')} lang="c" title="examples/3ds-gesture/main.c" />
+
+`gesture_ready` and `gesture_train_step` come from the app's [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c). `gesture_ready` returns 1 once every gesture has 2 samples. `gesture_train_step` takes one training step on a batch of 16 samples: `mlp_forward`, `mlp_backward`, and `mlp_adam`. [Training a network](/mlp3ds/get-started/training/) explains a training step.
+
+Every 25 steps, `publish` copies the weights into `infer` under the lock:
+
+<Code code={excerpt(mainC, 'static void publish(')} lang="c" title="examples/3ds-gesture/main.c" />
+
+`shared.trained` tells the main loop that `infer` has trained weights.
+
+## Step 5: Run the network under the same lock
+
+Hold the lock each time the main loop uses `infer`, so a copy never changes the weights in the middle of a run:
+
+<Code code={part(mainC.slice(mainC.indexOf('} else {')), 'LightLock_Lock(&shared.lock);', 8)} lang="c" title="examples/3ds-gesture/main.c" />
+
+## Step 6: Stop the thread at exit
+
+Set `quit`, wake the thread so it sees the flag, and wait for it to end:
+
+<Code code={part(mainC, 'if (worker) {', 6)} lang="c" title="examples/3ds-gesture/main.c" />
+
+Free both graphs with `mlp_free` after the thread has ended.
+
+## Train in the main loop instead
+
+A small network can train in the main loop, with no thread and no lock. The [paddle app](/mlp3ds/technical/examples/paddle/) sets `steps_left` to 400 after each rally, then runs 4 training steps in each frame until they are done:
+
+<Code code={part(paddleMain, 'for (int i = 0; i < STEPS_PER_FRAME', 2)} lang="c" title="examples/3ds-paddle/main.c" />
+
+Both apps draw their slowest frame of the last 60 on the bottom screen. Watch that number on an Old 3DS when you change the steps per frame.
+
+Your game can now train a network between frames and run the trained weights in its main loop.
+
+## Next steps
+
+[Keep what the player taught](/mlp3ds/technical/save-progress/) saves those weights so they are still there the next time the game starts.

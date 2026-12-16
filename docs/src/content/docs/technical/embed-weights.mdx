@@ -5,6 +5,7 @@ description: "How to ship trained weights inside your program so the app needs n
 
 import { Code } from '@astrojs/starlight/components';
 import embedded from '@repo/examples/3ds-embedded/main.c?raw';
+import { part } from '@docs/excerpt.js';
 
 At the end of this guide, your `.3dsx` carries its trained weights inside it. The program loads them from memory with `mlp_load_mem`, with no romfs and no SD card.
 
@@ -19,35 +20,19 @@ The template turns each `data/NAME.bin` into two names, declared in `NAME_bin.h`
 
 [`examples/3ds-embedded`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-embedded) has `data/xor.bin`, the file [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) saves after it trains on a PC. Its names are `xor_bin` and `xor_bin_size`.
 
-## Step 2: Include the header
+## Step 2: Include the header and load the weights
 
 Include the header the template made, next to `mlp3ds.h`:
 
-```c
-#include "mlp3ds.h"
-#include "xor_bin.h"
-```
+<Code code={part(embedded, '#include "mlp3ds.h"', 2)} lang="c" title="examples/3ds-embedded/main.c" />
 
-## Step 3: Build the network and load the weights
-
-Build the same network that saved the weights, then pass the bytes to `mlp_load_mem`:
+Build the same network that saved the weights, as [Running inference](/mlp3ds/get-started/running-inference/) shows. Then pass the bytes and their size to `mlp_load_mem`:
 
 ```c
-mlp_graph *g = mlp_new(1);
-int x = mlp_input(g, 4, 2);
-int probs = mlp_softmax(g, mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2));
-if (mlp_error(g) || mlp_load_mem(g, xor_bin, xor_bin_size) != 0) {
-    printf("could not load the weights\n");
-    mlp_free(g);
-    return;
-}
+int failed = mlp_load_mem(g, xor_bin, xor_bin_size);   /* 0 on success, -1 on failure */
 ```
 
-`mlp_load_mem` returns 0 on success and -1 on failure. It needs exactly `xor_bin_size` bytes, at any alignment. The XOR network trained with a label input and a loss, and this one leaves both out. Neither holds weights, so the file still loads.
-
-Here is the complete program. It runs the network on the four XOR inputs and prints the answers on the top screen:
-
-<Code code={embedded} lang="c" title="examples/3ds-embedded/main.c" />
+`mlp_load_mem` needs exactly the bytes that `mlp_save_size` gives for this graph, which a whole weight file has. The bytes can sit at any alignment.
 
 Your program now ships with its weights and loads them in one call.
 

@@ -1,0 +1,107 @@
+---
+title: "Feed it your own input"
+description: "How to turn the gyroscope, the touchscreen or game state into numbers a network can read."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import gestureMain from '@repo/examples/3ds-gesture/main.c?raw';
+import gestureC from '@repo/examples/3ds-gesture/gesture.c?raw';
+import paddleC from '@repo/examples/3ds-paddle/paddle.c?raw';
+import { part, excerpt } from '@docs/excerpt.js';
+
+At the end of this guide, you have a function that turns gyroscope, touchscreen, or game input into the floats a network reads. You also have a test that answers "none of these" for input unlike anything the network trained on.
+
+## Step 1: Turn your input into a fixed number of floats
+
+Follow these rules for every kind of input:
+
+- **Use one function to turn input into floats.** Call it for the samples you train on and for the input you run the network on. Floats made two different ways don't match, and the network gives wrong answers.
+- Give every sample the same number of floats. The count is the second number you pass to `mlp_input`. Resample input that varies in length, such as a motion that lasts half a second or two seconds.
+- Keep every float between about -1 and 1. Divide each reading by a number that brings it there, such as the size of the screen. You can also divide by the RMS of a recording, which is the square root of the mean of its squared values.
+
+Follow the case closest to your input.
+
+### From the gyroscope
+
+[`examples/3ds-gesture`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-gesture) records the gyroscope while the player holds a button, and turns each recording into 60 floats.
+
+1. Copy `gesture_example` and `GESTURE_FRAMES_MAX` from [`gesture.h`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.h), and this code from [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/main.c):
+
+   <Code code={part(gestureMain, '/* Raw gyroscope units per degree', 14)} lang="c" title="examples/3ds-gesture/main.c" />
+
+   `read_gyro` adds one frame to the recording. Each frame holds the turning speed around x, y, and z, in degrees a second. A recording holds up to 120 frames, which is 2 seconds at 60 frames a second.
+
+2. At startup, call `HIDUSER_EnableGyroscope()`, then read the console's calibration into `raw_per_dps`:
+
+   <Code code={part(gestureMain, 'float coefficient;', 3)} lang="c" title="examples/3ds-gesture/main.c" />
+
+   `HIDUSER_GetGyroscopeRawToDpsCoefficient` gives the raw units in one degree a second. If the call fails, `raw_per_dps` keeps 14.375. Call `HIDUSER_DisableGyroscope()` at exit.
+
+3. Set `rec.frames` to 0 when the player presses the button, with `rec` a `gesture_example`. Then call `read_gyro(&rec)` each frame the player holds it.
+
+4. Copy `gesture_features` from [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c), with the four functions it uses: `speed`, `motion`, `resample`, and `gesture_peak`. Call it with the recording and your network's input:
+
+   ```c
+   gesture_features(&rec, mlp_data(g, x));
+   ```
+
+`gesture_features` cuts off the still frames before and after the motion. It resamples the rest to 20 steps of 3 axes, which is 60 floats. Then it divides the 60 floats by their RMS, so a small turn and a large turn of the same shape give the same floats.
+
+### From the touchscreen
+
+[`examples/3ds-digits`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-digits) turns a drawing into a 28x28 image, which is 784 floats from 0 to 1.
+
+1. Copy `digits_point` from [`digits.h`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/digits.h). Copy `digits_rasterize` from [`digits.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/digits.c), with everything above it from `#define PEN` down.
+
+2. Each frame the stylus is down, keep the point it touches. Set `start` to 1 on the frame the stylus first touches, so the point begins a new stroke:
+
+   ```c
+   static digits_point points[1024];
+   static int count;
+
+   /* in the main loop, after hidScanInput() */
+   if ((hidKeysHeld() & KEY_TOUCH) && count < 1024) {
+       touchPosition t;
+       hidTouchRead(&t);
+       digits_point p = { t.px, t.py, (hidKeysDown() & KEY_TOUCH) != 0 };
+       points[count++] = p;
+   }
+   ```
+
+   The digit app also skips a point that is less than 2 pixels from the one before, so a stylus held still adds no points. `handle_touch` in [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) shows how.
+
+3. Draw the points into your network's input:
+
+   ```c
+   digits_rasterize(points, count, mlp_data(g, x));
+   ```
+
+The digit network trained on MNIST, a set of handwritten digits, so `digits_rasterize` draws the strokes the way MNIST digits look. It fits the strokes in a 20x20 box, puts the center of the ink at the center of the 28x28 image, and smooths the edges.
+
+### From game state
+
+Divide each number by a size from your game, such as the height of the field. `features` in [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) reads 2 floats about the ball at the moment the player hits it:
+
+<Code code={excerpt(paddleC, 'static void features(')} lang="c" title="examples/3ds-paddle/paddle.c" />
+
+The first float is the height the ball starts from. The second is how far the ball would travel up or down on its way across if there were no walls. The function divides both by `PADDLE_FIELD_H`, the field's height of 240 pixels.
+
+## Step 2: Choose the outputs
+
+If the network picks an answer, give it one output per answer. If it gives numbers, give it one output per number. [Choosing a network size](/mlp3ds/technical/network-size/#one-output-per-answer) shows both, and the loss that trains each one.
+
+## Step 3: Answer "none of these"
+
+A network that picks an answer always picks one, even for input unlike any sample, because its scores add up to 1. To answer "none of these", keep the samples you trained on, and measure how far new input is from them.
+
+`gesture_distance` in [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) compares the new input's floats with each sample of the answer the network picked. It returns the RMS difference to the nearest one:
+
+<Code code={excerpt(gestureC, 'float gesture_distance(')} lang="c" title="examples/3ds-gesture/gesture.c" />
+
+Print the distances for samples you know are right and for samples you know are wrong. Pick a limit between the two groups, and answer "none of these" above it. The [gesture app](/mlp3ds/technical/examples/gesture/#not-one-i-know-at-distance-10) explains the limit it picked.
+
+You can now turn 3DS input into floats for a network, and tell when an input matches none of its answers.
+
+## Next steps
+
+[Train while your game runs](/mlp3ds/technical/train-while-running/) shows how to train on those samples without dropping a frame.
