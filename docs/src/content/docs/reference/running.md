@@ -3,4 +3,202 @@ title: "Running a network"
 description: "The functions that run a graph forward and read its values."
 ---
 
-Content coming soon.
+Running a network, also called inference, computes its outputs from the samples you wrote into its inputs. These functions choose how many samples to run, run the network, and read the results.
+
+## `mlp_set_batch`
+
+Sets how many samples of every input the next `mlp_forward` and `mlp_backward` use.
+
+```c
+void mlp_set_batch(mlp_graph *g, int rows);
+```
+
+### Parameters
+
+- `g`: The graph to change.
+- `rows`: The number of samples to use, counted from the first row.
+
+### Returns
+
+Nothing.
+
+### Caveats
+
+- Each input uses at most the rows it was built with. A larger `rows` uses all of them, and the buffers never grow.
+- `rows` applies to every input at once, labels and targets included. Write that many rows into each.
+- Pass at least 1. `mlp_set_batch` doesn't check, and a loss over 0 rows divides by zero.
+- The setting lasts until the next call. It does nothing on a failed graph.
+
+### Usage
+
+#### Run one sample on a training graph
+
+A graph built for 16 samples can run one, so you don't need a second graph to answer during play. [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) runs one sample this way.
+
+```c
+mlp_set_batch(g, 1);
+memcpy(mlp_data(g, in), ball, 2 * sizeof(float));
+mlp_forward(g, pred);
+float landing = mlp_data(g, pred)[0];
+```
+
+#### Train on fewer samples than the batch holds
+
+Before you have 16 samples, train on the ones you have.
+
+```c
+int rows = count < 16 ? count : 16;
+mlp_set_batch(g, rows);
+mlp_forward(g, loss);
+mlp_backward(g, loss);
+mlp_adam(g, 0.01f);
+```
+
+## `mlp_forward`
+
+Runs the network, computing every node up to and including `node`.
+
+```c
+void mlp_forward(mlp_graph *g, int node);
+```
+
+### Parameters
+
+- `g`: The graph to run.
+- `node`: The node whose values you want, such as a softmax or a loss.
+
+### Returns
+
+Nothing. Read the results with `mlp_data`.
+
+### Caveats
+
+- Write the inputs through `mlp_data` first. To run a loss, write its labels or targets too.
+- It computes every node whose id is at most `node`, not only the nodes that `node` reads. If you build the softmax before the loss, `mlp_forward(g, loss)` fills both, and `mlp_forward(g, probs)` skips the loss.
+- An id the graph doesn't have, -1 included, makes it do nothing and records no error. It also does nothing on a failed graph.
+
+### Usage
+
+#### Run the network on one sample
+
+Write the sample, run the network, and read the class it picked.
+
+```c
+memcpy(mlp_data(g, x), features, sizeof features);
+mlp_forward(g, probs);
+int answer = mlp_argmax(g, probs, 0);
+```
+
+## `mlp_data`
+
+Returns a pointer to a node's values. You write inputs through it and read outputs from it.
+
+```c
+float *mlp_data(mlp_graph *g, int node);
+```
+
+### Parameters
+
+- `g`: The graph that holds the node.
+- `node`: The node to get the values of.
+
+### Returns
+
+A pointer to the node's floats, row after row. The value at row `i`, column `j` is at index `i * mlp_cols(g, node) + j`. It returns `NULL` for an id the graph doesn't have.
+
+### Caveats
+
+- The buffer holds the rows the node was built with, times its columns. Writing past that writes past the end of the buffer.
+- A computed node holds the values from the last `mlp_forward` that reached it, and zeros before the first. Read it after `mlp_forward`.
+- The pointer stays valid until `mlp_free`. Building more nodes, `mlp_set_batch`, and `mlp_load` don't move it, so you can keep it.
+- Writing into an `mlp_param` node changes those weights. The next `mlp_forward` uses the new values.
+
+### Usage
+
+#### Write a batch of samples
+
+Each sample is one row of `cols` floats.
+
+```c
+float *in = mlp_data(g, x);
+for (int i = 0; i < 16; i++)
+    memcpy(in + i * 60, samples[i], 60 * sizeof(float));
+```
+
+#### Read every probability
+
+```c
+mlp_forward(g, probs);
+const float *p = mlp_data(g, probs);
+for (int c = 0; c < 3; c++)
+    printf("class %d: %.3f\n", c, p[c]);
+```
+
+## `mlp_rows` and `mlp_cols`
+
+Return the number of rows a node uses now, and its number of columns.
+
+```c
+int mlp_rows(const mlp_graph *g, int node);
+int mlp_cols(const mlp_graph *g, int node);
+```
+
+### Parameters
+
+- `g`: The graph that holds the node.
+- `node`: The node to measure.
+
+### Returns
+
+`mlp_rows` returns the rows in use, which follow `mlp_set_batch`. `mlp_cols` returns the columns. Both return 0 for an id the graph doesn't have.
+
+### Caveats
+
+- After `mlp_set_batch`, `mlp_rows` reports the rows in use, but the buffer from `mlp_data` keeps the rows the node was built with. No function returns the built rows, so keep the number you passed to `mlp_input`.
+
+### Usage
+
+#### Print the class of every sample in a batch
+
+```c
+mlp_forward(g, probs);
+for (int i = 0; i < mlp_rows(g, probs); i++)
+    printf("sample %d is class %d\n", i, mlp_argmax(g, probs, i));
+```
+
+## `mlp_argmax`
+
+Returns the column of the largest value in one row of a node. When the node is a softmax, that column is the class the network picked.
+
+```c
+int mlp_argmax(const mlp_graph *g, int node, int row);
+```
+
+### Parameters
+
+- `g`: The graph that holds the node.
+- `node`: The node to read, usually a softmax or the logits before it.
+- `row`: The sample, counted from 0.
+
+### Returns
+
+A column from 0 to `mlp_cols(g, node) - 1`. It returns -1 if the graph has no such node, or if `row` is below 0 or not below `mlp_rows(g, node)`.
+
+### Caveats
+
+- It reads the node's current values and doesn't run the network. Call `mlp_forward` first.
+- When two columns tie for the largest value, it returns the lower one.
+- The row limit follows `mlp_set_batch`. After `mlp_set_batch(g, 1)`, row 1 returns -1.
+- The softmax and its logits give the same column, because softmax keeps the order of each row.
+
+### Usage
+
+#### Count the right answers in a batch
+
+```c
+mlp_forward(g, probs);
+int right = 0;
+for (int i = 0; i < 16; i++)
+    right += mlp_argmax(g, probs, i) == classes[i];
+printf("%d of 16 right\n", right);
+```
