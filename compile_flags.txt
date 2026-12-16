@@ -6,3 +6,4 @@
 -Isrc
 -Iexamples/3ds-digits
 -Iexamples/3ds-gesture
+-Iexamples/3ds-paddle

@@ -14,7 +14,7 @@ mlp3ds needs only the C standard library and `libm`. The whole library is 965 li
 </p>
 <p align="center"><em>Two example apps on an Old 3DS. On the left, the console learned Nod, Shake, and Steer from five examples each. It answers "Not one I know" to a motion it was never taught. On the right, it recognizes digits drawn on the touchscreen.</em></p>
 
-To try them, download `mlp3ds-gesture.3dsx` for the gesture app or `mlp3ds.3dsx` for the digit app from the [releases](../../releases). Put the file in `sdmc:/3ds/` and open it from the Homebrew Launcher.
+To try them, download `mlp3ds-gesture.3dsx` for the gesture app, `mlp3ds.3dsx` for the digit app, or `mlp3ds-paddle.3dsx` for the paddle game from the [releases](../../releases). Put the file in `sdmc:/3ds/` and open it from the Homebrew Launcher.
 
 ## What you can do with it
 
@@ -88,7 +88,7 @@ int answer = mlp_argmax(g, probs, 0);
 
 To train it, call `mlp_forward` and `mlp_backward` on the loss, then an optimizer step such as `mlp_adam`. [`examples/3ds-xor/main.c`](examples/3ds-xor/main.c) is the XOR example as a complete 3DS program. On an Old 3DS, its 500 training steps take 71 ms.
 
-To predict numbers instead of picking an answer, such as where a ball will land, end the network at `mlp_dense` with no softmax. Train it with `mlp_mse(g, pred, target)`, the mean squared error. Each target row holds the numbers that sample should give.
+To predict numbers instead of picking an answer, such as where a ball will land, end the network at `mlp_dense` with no softmax. Train it with `mlp_mse(g, pred, target)`, the mean squared error. Each target row holds the numbers that sample should give. [`examples/3ds-paddle`](examples/3ds-paddle) predicts where a ball will land this way.
 
 ## Add it to your 3DS project
 
@@ -243,6 +243,7 @@ Each example shows one thing a 3DS program can do with the library:
 |---|---|---|
 | [`examples/3ds-gesture`](examples/3ds-gesture) | Learns gestures from the gyroscope while it runs | `make -C examples/3ds-gesture` |
 | [`examples/3ds-digits`](examples/3ds-digits) | Recognizes drawn digits, and learns from your corrections | `make -C examples/3ds-digits` |
+| [`examples/3ds-paddle`](examples/3ds-paddle) | Predicts a number with `mlp_mse`: where your shot will land | `make -C examples/3ds-paddle` |
 | [`examples/3ds-xor`](examples/3ds-xor/main.c) | The smallest 3DS program that trains | through the template |
 | [`examples/3ds-embedded`](examples/3ds-embedded/main.c) | Weights built into the program, with no training code | through the template |
 | [`examples/xor.c`](examples/xor.c) | The example above, on a PC | `make test` |
@@ -262,6 +263,16 @@ Pick a gesture with the D-pad. Hold A, do the gesture, and let go of A. After tw
 The app answers "Not one I know" when a motion's distance to every recorded example of the picked gesture is above 1.0. To tell a gesture apart from a similar motion, record a few more examples of that gesture.
 
 The gesture code in [`gesture.c`](examples/3ds-gesture/gesture.c) has no 3DS calls, so it builds on a PC. `make test` trains it on generated gyroscope recordings, and checks that it rejects motions it was never taught.
+
+### Paddle
+
+Hit the ball back. The CPU paddle knows no physics. It asks its network where each of your shots will reach its side, and moves there. When the ball arrives, the real height becomes a new example, and the network takes 400 Adam steps. The field is the same upside down, so each rally also teaches its mirror image. Each step uses 16 of the last 128 examples, picked at random, so a step costs the same however many the CPU remembers. On a PC, `make test` plays the same game and checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 20 to 50 rallies.
+
+| Button | Action |
+|---|---|
+| Circle pad, or D-pad up and down | Move your paddle |
+| Y | Make the CPU forget what it learned |
+| START | Quit |
 
 ### Digits
 
