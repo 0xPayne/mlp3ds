@@ -68,11 +68,10 @@ void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
     u32 color = TEXT;
     switch (s->show) {
     case SHOW_START:
-        big = "Hit the ball back";
+        big = "Press A to serve";
         small = "The CPU learns where your shots land";
         break;
     case SHOW_PLAY:
-        C2D_DrawCircleSolid(s->ball.x, s->ball.y, 0.5f, PADDLE_BALL / 2, TEXT);
         break;
     case SHOW_POINT_YOU:
         big = "Your point";
@@ -95,6 +94,9 @@ void ui_draw_top(C3D_RenderTarget *target, const ui_state *s)
         text(PADDLE_FIELD_W / 2, 96, 0.8f, color, C2D_AlignCenter, "%s", big);
         text(PADDLE_FIELD_W / 2, 130, 0.45f, DIM, C2D_AlignCenter, "%s", small);
     }
+    /* Last, because a circle changes citro2d's drawing state. */
+    if (s->show == SHOW_PLAY)
+        C2D_DrawCircleSolid(s->ball.x, s->ball.y, 0.5f, PADDLE_BALL / 2, TEXT);
 }
 
 void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
@@ -104,19 +106,20 @@ void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
     text(12, 8, 0.45f, TEXT, 0, "How far off the CPU was");
     text(308, 8, 0.45f, DIM, C2D_AlignRight, "slowest frame %.1f ms", s->slowest_ms);
 
-    /* One bar per rally. Under the line, the CPU paddle reached the ball. */
+    /* One bar per rally, green when the CPU hit the ball back. The line is
+     * how far off a guess can be for the paddle to still reach. */
     const float x0 = 10, y0 = 30, w = 300, h = 116, range = PADDLE_FIELD_H / 2;
     C2D_DrawRectSolid(x0, y0, 0.5f, w, h, PANEL);
     if (s->history) {
-        float reach = y0 + h - (PADDLE_HEIGHT / 2) / range * h;
+        float reach = y0 + h - PADDLE_REACH / range * h;
         C2D_DrawRectSolid(x0, reach, 0.5f, w, 1, DIM);
-        text(x0 + w - 6, reach - 16, 0.4f, DIM, C2D_AlignRight, "half a paddle");
+        text(x0 + w - 6, reach - 16, 0.4f, DIM, C2D_AlignRight, "paddle's reach");
         float bw = w / UI_HISTORY;
         for (int i = 0; i < s->history; i++) {
             float miss = s->misses[i] < range ? s->misses[i] : range;
             float bh = miss / range * (h - 2) + 1;
             C2D_DrawRectSolid(x0 + i * bw + 1, y0 + h - bh, 0.5f, bw - 2, bh,
-                              s->misses[i] < PADDLE_HEIGHT / 2 ? BEST : PINK);
+                              s->caught[i] ? BEST : PINK);
         }
     } else {
         text(x0 + w / 2, y0 + h / 2 - 9, 0.45f, DIM, C2D_AlignCenter,
@@ -137,5 +140,5 @@ void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
         C2D_DrawRectSolid(x0, by, 0.5f, w * s->step / s->steps, 6, ACCENT);
 
     C2D_DrawRectSolid(0, 196, 0.5f, 320, 1, RULE);
-    text(160, 210, 0.45f, DIM, C2D_AlignCenter, "Circle pad move    Y forget    START quit");
+    text(160, 210, 0.45f, DIM, C2D_AlignCenter, "Circle pad or D-pad move    Y forget    START quit");
 }

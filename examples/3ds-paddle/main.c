@@ -17,6 +17,7 @@
 
 #define STEPS_PER_FRAME 4
 #define PAUSE_FRAMES    60    /* after a point, before the next serve */
+#define DEADZONE        15    /* circle pad units, so drift stays still */
 
 static paddle_net net;
 
@@ -28,14 +29,18 @@ static void serve(paddle_ball *b)
     b->vy = (rand() % 5 - 2) * 0.75f;
 }
 
-static void remember_miss(ui_state *ui, float miss)
+/* Adds a rally to the bottom screen's chart, dropping the oldest. */
+static void chart(ui_state *ui, float miss, int caught)
 {
     if (ui->history == UI_HISTORY) {
-        for (int i = 1; i < UI_HISTORY; i++)
+        for (int i = 1; i < UI_HISTORY; i++) {
             ui->misses[i - 1] = ui->misses[i];
+            ui->caught[i - 1] = ui->caught[i];
+        }
         ui->history--;
     }
-    ui->misses[ui->history++] = miss;
+    ui->misses[ui->history] = miss;
+    ui->caught[ui->history++] = caught;
 }
 
 static float clamp_paddle(float y)
@@ -44,79 +49,69 @@ static float clamp_paddle(float y)
     return y < lo ? lo : y > hi ? hi : y;
 }
 
+static float player_move(void)
+{
+    u32 held = hidKeysHeld();
+    if (held & KEY_DUP)
+        return -5;
+    if (held & KEY_DDOWN)
+        return 5;
+    circlePosition pad;
+    hidCircleRead(&pad);
+    return abs(pad.dy) < DEADZONE ? 0 : -pad.dy / 25.0f;
+}
+
 static void loop(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
     ui_state ui = { .show = SHOW_START, .player_y = PADDLE_FIELD_H / 2,
                     .cpu_y = PADDLE_FIELD_H / 2, .guess = -1, .steps = PADDLE_STEPS };
     paddle_ball launch = { 0 };  /* the ball as you sent it, for the next example */
-    int pause = PAUSE_FRAMES, steps_left = 0, frame = 0;
+    int pause = 0, steps_left = 0, frame = 0;
     float slowest = 0.0f;
     u64 last = svcGetSystemTick();
     serve(&ui.ball);
 
     while (aptMainLoop()) {
         hidScanInput();
-        u32 down = hidKeysDown(), held = hidKeysHeld();
+        u32 down = hidKeysDown();
         if (down & KEY_START)
             break;
         if (down & KEY_Y) {
             paddle_net_free(&net);
-            paddle_net_build(&net, svcGetSystemTick());
+            if (paddle_net_build(&net, svcGetSystemTick()) != 0)
+                break;
             ui.history = ui.rallies = ui.step = steps_left = 0;
             ui.guess = -1;
             ui.show = SHOW_FORGOT;
             pause = PAUSE_FRAMES;
             serve(&ui.ball);
         }
-
-        circlePosition pad;
-        hidCircleRead(&pad);
-        float move = -pad.dy / 25.0f;
-        if (held & KEY_DUP)
-            move = -5;
-        if (held & KEY_DDOWN)
-            move = 5;
-        ui.player_y = clamp_paddle(ui.player_y + move);
-
+        if (ui.show == SHOW_START && (down & KEY_A))
+            ui.show = SHOW_PLAY;
         if (pause > 0 && --pause == 0)
             ui.show = SHOW_PLAY;
+
+        ui.player_y = clamp_paddle(ui.player_y + player_move());
+
         if (ui.show == SHOW_PLAY) {
             paddle_ball *b = &ui.ball;
-            paddle_ball_step(b);
-            float left = b->x - PADDLE_BALL / 2, right = b->x + PADDLE_BALL / 2;
-            float reach = (PADDLE_HEIGHT + PADDLE_BALL) / 2;
-
-            /* Your paddle, the frame the ball crosses its edge. */
-            if (b->vx < 0 && left <= PADDLE_PLAYER_X && left - b->vx > PADDLE_PLAYER_X
-                    && fabsf(b->y - ui.player_y) <= reach) {
-                b->x = PADDLE_PLAYER_X + PADDLE_BALL / 2;
-                paddle_hit(b, ui.player_y);
+            paddle_event e = paddle_play(b, ui.player_y, ui.cpu_y);
+            if (e == PADDLE_YOU_HIT) {
                 launch = *b;
                 ui.guess = paddle_predict(&net, b);
-            }
-
-            /* The CPU's side: learn where the ball really arrived. */
-            if (b->vx > 0 && right >= PADDLE_CPU_X && right - b->vx < PADDLE_CPU_X) {
-                if (ui.guess >= 0) {
-                    paddle_remember(&net, &launch, b->y);
-                    remember_miss(&ui, fabsf(ui.guess - b->y));
-                    ui.rallies++;
-                    steps_left = PADDLE_STEPS;
-                    ui.guess = -1;
-                }
-                if (fabsf(b->y - ui.cpu_y) <= reach) {
-                    b->x = PADDLE_CPU_X - PADDLE_BALL / 2;
-                    paddle_hit(b, ui.cpu_y);
-                }
-            }
-
-            if (b->x < 0 || b->x > PADDLE_FIELD_W) {
-                if (b->x < 0)
-                    ui.cpu++;
-                else
-                    ui.you++;
-                ui.show = b->x < 0 ? SHOW_POINT_CPU : SHOW_POINT_YOU;
+            } else if ((e == PADDLE_CPU_HIT || e == PADDLE_CPU_MISSED) && ui.guess >= 0) {
+                /* Where the ball really arrived is the next example. */
+                paddle_remember(&net, &launch, b->y);
+                chart(&ui, fabsf(ui.guess - b->y), e == PADDLE_CPU_HIT);
+                ui.rallies++;
+                steps_left = PADDLE_STEPS;
                 ui.guess = -1;
+            } else if (e == PADDLE_POINT_YOU || e == PADDLE_POINT_CPU) {
+                if (e == PADDLE_POINT_YOU)
+                    ui.you++;
+                else
+                    ui.cpu++;
+                ui.show = e == PADDLE_POINT_YOU ? SHOW_POINT_YOU : SHOW_POINT_CPU;
                 pause = PAUSE_FRAMES;
                 serve(b);
             }
@@ -124,8 +119,8 @@ static void loop(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
         /* The CPU goes where its network expects the ball, or to the middle. */
         float target = ui.guess >= 0 ? ui.guess : PADDLE_FIELD_H / 2;
-        float d = target - ui.cpu_y;
-        ui.cpu_y = clamp_paddle(ui.cpu_y + fmaxf(-PADDLE_CPU_MOVE, fminf(PADDLE_CPU_MOVE, d)));
+        float d = fmaxf(-PADDLE_CPU_MOVE, fminf(PADDLE_CPU_MOVE, target - ui.cpu_y));
+        ui.cpu_y = clamp_paddle(ui.cpu_y + d);
 
         for (int i = 0; i < STEPS_PER_FRAME && steps_left > 0; i++, steps_left--)
             ui.loss = paddle_train_step(&net);

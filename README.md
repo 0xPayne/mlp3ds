@@ -266,7 +266,7 @@ The gesture code in [`gesture.c`](examples/3ds-gesture/gesture.c) has no 3DS cal
 
 ### Paddle
 
-Hit the ball back with the circle pad. The CPU paddle knows no physics. It asks its network where each of your shots will reach its side, and moves there. When the ball arrives, the real height becomes a new example, and the network takes 200 Adam steps over the last 64 rallies. On a PC, `make test` plays the same game: the CPU reaches 20% of balls untrained, and 98% after 40 rallies.
+Hit the ball back with the circle pad. The CPU paddle knows no physics. It asks its network where each of your shots will reach its side, and moves there. When the ball arrives, the real height becomes a new example, and the network takes 400 Adam steps over the last 64 rallies. On a PC, `make test` plays the same game and checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 30 to 70 rallies.
 
 | Button | Action |
 |---|---|

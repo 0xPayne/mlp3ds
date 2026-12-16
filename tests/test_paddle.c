@@ -1,7 +1,7 @@
 /*
  * Plays rallies against the paddle example's CPU on a PC, and checks that
  * it learns to reach the ball: the share of launches whose landing it
- * predicts within half a paddle must rise from chance to nearly all.
+ * predicts close enough to hit must rise from chance to nearly all.
  */
 #include <math.h>
 #include <stdio.h>
@@ -33,13 +33,34 @@ static float catches(paddle_net *n)
     int caught = 0;
     for (int i = 0; i < 200; i++) {
         paddle_ball b = launch();
-        caught += fabsf(paddle_predict(n, &b) - paddle_landing(b)) < PADDLE_HEIGHT / 2;
+        caught += fabsf(paddle_predict(n, &b) - paddle_landing(b)) <= PADDLE_REACH;
     }
     return caught / 200.0f;
 }
 
+/* The game trains on the height where paddle_play says the ball reached the
+ * CPU's side. That must be exactly paddle_landing, the answer the network
+ * is checked against. */
+static int labels_match(void)
+{
+    for (int i = 0; i < 100; i++) {
+        paddle_ball b = launch(), start = b;
+        paddle_event e;
+        do
+            e = paddle_play(&b, -100, -100);
+        while (e == PADDLE_FLYING);
+        if (e != PADDLE_CPU_MISSED || b.y != paddle_landing(start))
+            return 0;
+    }
+    return 1;
+}
+
 int main(void)
 {
+    if (!labels_match()) {
+        fprintf(stderr, "paddle_play and paddle_landing disagree\n");
+        return 1;
+    }
     paddle_net n;
     if (paddle_net_build(&n, 1) != 0) {
         fprintf(stderr, "%s\n", mlp_error(n.g));

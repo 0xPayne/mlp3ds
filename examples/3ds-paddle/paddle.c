@@ -1,8 +1,9 @@
+#include <math.h>
 #include <string.h>
 
 #include "paddle.h"
 
-void paddle_ball_step(paddle_ball *b)
+static void step(paddle_ball *b)
 {
     const float top = PADDLE_BALL / 2, bottom = PADDLE_FIELD_H - PADDLE_BALL / 2;
     b->x += b->vx;
@@ -16,6 +17,19 @@ void paddle_ball_step(paddle_ball *b)
     }
 }
 
+/* True on the one frame the ball's front edge crosses a paddle's face. */
+static int reaches_you(const paddle_ball *b)
+{
+    float front = b->x - PADDLE_BALL / 2;
+    return b->vx < 0 && front <= PADDLE_PLAYER_X && front - b->vx > PADDLE_PLAYER_X;
+}
+
+static int reaches_cpu(const paddle_ball *b)
+{
+    float front = b->x + PADDLE_BALL / 2;
+    return b->vx > 0 && front >= PADDLE_CPU_X && front - b->vx < PADDLE_CPU_X;
+}
+
 void paddle_hit(paddle_ball *b, float paddle_y)
 {
     float offset = (b->y - paddle_y) / (PADDLE_HEIGHT / 2);
@@ -27,10 +41,33 @@ void paddle_hit(paddle_ball *b, float paddle_y)
     b->vy = 1.2f * PADDLE_SPEED * offset;
 }
 
+paddle_event paddle_play(paddle_ball *b, float player_y, float cpu_y)
+{
+    step(b);
+    if (reaches_you(b) && fabsf(b->y - player_y) <= PADDLE_REACH) {
+        b->x = PADDLE_PLAYER_X + PADDLE_BALL / 2;
+        paddle_hit(b, player_y);
+        return PADDLE_YOU_HIT;
+    }
+    if (reaches_cpu(b)) {
+        if (fabsf(b->y - cpu_y) > PADDLE_REACH)
+            return PADDLE_CPU_MISSED;
+        b->x = PADDLE_CPU_X - PADDLE_BALL / 2;
+        paddle_hit(b, cpu_y);
+        return PADDLE_CPU_HIT;
+    }
+    if (b->x < 0)
+        return PADDLE_POINT_CPU;
+    if (b->x > PADDLE_FIELD_W)
+        return PADDLE_POINT_YOU;
+    return PADDLE_FLYING;
+}
+
 float paddle_landing(paddle_ball b)
 {
-    while (b.x + PADDLE_BALL / 2 < PADDLE_CPU_X)
-        paddle_ball_step(&b);
+    do
+        step(&b);
+    while (!reaches_cpu(&b));
     return b.y;
 }
 
@@ -48,7 +85,7 @@ int paddle_net_build(paddle_net *n, uint32_t seed)
     n->g = mlp_new(seed);
     n->in = mlp_input(n->g, PADDLE_EXAMPLES, 2);
     n->target = mlp_input(n->g, PADDLE_EXAMPLES, 1);
-    int hidden = mlp_relu(n->g, mlp_dense(n->g, n->in, 32));
+    int hidden = mlp_relu(n->g, mlp_dense(n->g, n->in, 64));
     n->pred = mlp_dense(n->g, hidden, 1);
     n->loss = mlp_mse(n->g, n->pred, n->target);
     return mlp_error(n->g) ? -1 : 0;
@@ -88,6 +125,6 @@ float paddle_train_step(paddle_net *n)
     memcpy(mlp_data(n->g, n->target), n->landings, n->count * sizeof n->landings[0]);
     mlp_forward(n->g, n->loss);
     mlp_backward(n->g, n->loss);
-    mlp_adam(n->g, 0.01f);
+    mlp_adam(n->g, 0.02f);
     return mlp_data(n->g, n->loss)[0];
 }

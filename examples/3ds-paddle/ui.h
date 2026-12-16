@@ -12,7 +12,7 @@
 #define UI_HISTORY 30   /* rallies shown on the bottom screen */
 
 typedef enum {
-    SHOW_START,      /* before the first serve */
+    SHOW_START,      /* until A serves the first ball */
     SHOW_PLAY,
     SHOW_POINT_YOU,  /* the CPU missed */
     SHOW_POINT_CPU,  /* you missed */
@@ -26,6 +26,7 @@ typedef struct {
     float       guess;             /* where the CPU expects the ball, or -1 */
     int         you, cpu;          /* points */
     float       misses[UI_HISTORY];   /* how far off each guess was, oldest first */
+    int         caught[UI_HISTORY];   /* the CPU hit that ball back */
     int         history;
     int         rallies;           /* rallies the CPU learned from */
     int         step, steps;       /* progress of the current training round */

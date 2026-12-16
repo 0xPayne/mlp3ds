@@ -17,9 +17,11 @@
 #define PADDLE_PLAYER_X 20.0f    /* the inner edge of each paddle */
 #define PADDLE_CPU_X    380.0f
 #define PADDLE_SPEED    5.0f     /* the ball's horizontal speed, pixels a frame */
+#define PADDLE_REACH    ((PADDLE_HEIGHT + PADDLE_BALL) / 2)   /* a paddle hits the
+                                 ball when their centres are this close */
 #define PADDLE_CPU_MOVE 3.0f     /* how far the CPU paddle moves in a frame */
 #define PADDLE_EXAMPLES 64       /* rallies it remembers, also the batch */
-#define PADDLE_STEPS    200      /* Adam steps after each new rally */
+#define PADDLE_STEPS    400      /* Adam steps after each new rally */
 
 typedef struct {
     float x, y, vx, vy;          /* y is the ball's centre */
@@ -33,13 +35,23 @@ typedef struct {
     int        count, next;      /* examples held, and the slot to write */
 } paddle_net;
 
-/* Moves the ball one frame and bounces it off the top and bottom. */
-void paddle_ball_step(paddle_ball *b);
+typedef enum {
+    PADDLE_FLYING,
+    PADDLE_YOU_HIT,      /* your paddle sent the ball back */
+    PADDLE_CPU_HIT,      /* the ball reached the CPU's side, and it hit back */
+    PADDLE_CPU_MISSED,   /* the ball reached the CPU's side, and got past */
+    PADDLE_POINT_YOU,    /* the ball left the screen on the CPU's side */
+    PADDLE_POINT_CPU,    /* the ball left the screen on your side */
+} paddle_event;
+
+/* Moves the ball one frame, off the walls and the paddles. */
+paddle_event paddle_play(paddle_ball *b, float player_y, float cpu_y);
 /* Sends the ball back from a paddle centred at paddle_y. Hitting near an
  * end sends it off at a steeper angle. */
 void paddle_hit(paddle_ball *b, float paddle_y);
-/* Where the ball's centre will be when it reaches the CPU paddle. The
- * answer the network learns. The game never calls it. */
+/* Where the ball's centre will be when it reaches the CPU's side, for a
+ * ball moving that way. The answer the network learns: the game never
+ * calls it, and tests/test_paddle.c checks paddle_play agrees. */
 float paddle_landing(paddle_ball b);
 
 /* 0, or -1 when the graph could not be built. */
