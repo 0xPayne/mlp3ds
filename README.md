@@ -6,7 +6,7 @@ Neural networks for Nintendo 3DS homebrew. mlp3ds is a C99 library that builds m
 
 A network takes a fixed number of floats, such as 60 gyroscope readings or the 784 pixels of a drawing. It gives back a score for each answer you defined, such as each gesture or each digit. You teach it by showing it examples with the right answer.
 
-mlp3ds needs only the C standard library and `libm`. The whole library is 922 lines in six files. Every speed figure below comes from an Old 3DS, the slowest 3DS.
+mlp3ds needs only the C standard library and `libm`. The whole library is 965 lines in six files. Every speed figure below comes from an Old 3DS, the slowest 3DS.
 
 <p align="center">
   <img src="media/gesture.gif" width="300" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught">
@@ -87,6 +87,8 @@ int answer = mlp_argmax(g, probs, 0);
 ```
 
 To train it, call `mlp_forward` and `mlp_backward` on the loss, then an optimizer step such as `mlp_adam`. [`examples/3ds-xor/main.c`](examples/3ds-xor/main.c) is the XOR example as a complete 3DS program. On an Old 3DS, its 500 training steps take 71 ms.
+
+To predict numbers instead of picking an answer, such as where a ball will land, end the network at `mlp_dense` with no softmax. Train it with `mlp_mse(g, pred, target)`, the mean squared error. Each target row holds the numbers that sample should give.
 
 ## Add it to your 3DS project
 
@@ -213,7 +215,7 @@ CFLAGS	+=	-DMLP3DS_NO_TRAINING
 
 With the installed library, link `-lmlp3ds-infer` instead of `-lmlp3ds`, and keep the `CFLAGS` line.
 
-Graphs then keep no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, about a quarter. A small network saves less. The XOR network drops from 1.8 KB to 1.2 KB. The library's code shrinks from 9.3 KB to 6.7 KB. A call to `mlp_backward`, `mlp_sgd`, `mlp_adam`, or `mlp_grad` then fails to build. CI builds `examples/3ds-embedded` this way.
+Graphs then keep no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, about a quarter. A small network saves less. The XOR network drops from 1.8 KB to 1.2 KB. The library's code shrinks from 9.8 KB to 7.1 KB. A call to `mlp_backward`, `mlp_sgd`, `mlp_adam`, or `mlp_grad` then fails to build. CI builds `examples/3ds-embedded` this way.
 
 ## Speed and memory on an Old 3DS
 
@@ -309,6 +311,7 @@ The whole API is in [`include/mlp3ds.h`](include/mlp3ds.h), in the order of the 
 | `mlp_tanh(g, x)` | `tanh(x)` |
 | `mlp_softmax(g, x)` | Softmax over each row |
 | `mlp_softmax_xent(g, logits, labels)` | Mean cross-entropy of `softmax(logits)` against one-hot labels. A 1x1 loss |
+| `mlp_mse(g, pred, target)` | Mean of `(pred - target)^2` over every number, like PyTorch's `MSELoss`. A 1x1 loss |
 | `mlp_param(g, rows, cols)` | A matrix that training updates, starting at zero. `mlp_dense` is built from this and the next two |
 | `mlp_matmul(g, a, b)` | `a b` |
 | `mlp_add_bias(g, x, b)` | `x + b`, with `b` a 1 x cols row added to every row |
