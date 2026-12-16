@@ -13,3 +13,8 @@ examples/3ds-digits/romfs/*-ubyte
 media/*.mp4
 
 __pycache__/
+
+# Docs site (docs/)
+docs/node_modules/
+docs/dist/
+docs/.astro/
