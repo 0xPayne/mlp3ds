@@ -3,7 +3,7 @@ title: "Saving and loading"
 description: "The functions that save and load weights to files and memory."
 ---
 
-These functions save a network's weights and load them back, to and from a file or memory. They handle the values of every `mlp_param` node, which includes the `W` and `b` of each `mlp_dense`, in the order you built them. The bytes are described on [Weight file format](/mlp3ds/reference/file-format/).
+These functions save a network's weights and load them back, to and from a file or memory. They handle the values of every `mlp_param` node, which includes the `W` and `b` of each `mlp_dense`, in the order you built them. [Weight file format](/mlp3ds/reference/file-format/) describes the bytes.
 
 A weight file holds only weights. It doesn't record the layers, the activations, the batch size, or the optimizer state, so the program that loads it must build the same network. A graph with other activations loads the file without an error and gives different outputs.
 
@@ -17,7 +17,7 @@ int mlp_save(const mlp_graph *g, const char *path);
 
 ### Parameters
 
-- `path`: The file to write. On a 3DS, a path such as `"sdmc:/3ds/mygame/net.mlp3"` is on the SD card. An existing file is replaced.
+- `path`: The file to write. On a 3DS, a path such as `"sdmc:/3ds/mygame/net.mlp3"` is on the SD card. `mlp_save` replaces an existing file.
 
 ### Returns
 
@@ -33,9 +33,11 @@ int mlp_save(const mlp_graph *g, const char *path);
 
 #### Save to the SD card
 
-Make the folders first. [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) saves the player's weights this way.
+Make the folders first, with `mkdir` from `<sys/stat.h>`. [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) saves the player's weights this way.
 
 ```c
+#include <sys/stat.h>
+
 mkdir("sdmc:/3ds", 0777);
 mkdir("sdmc:/3ds/mygame", 0777);
 if (mlp_save(g, "sdmc:/3ds/mygame/net.mlp3") != 0)
@@ -56,13 +58,7 @@ int mlp_load(mlp_graph *g, const char *path);
 
 ### Returns
 
-0 on success. -1 if any of these is true:
-
-- The read buffer can't be allocated.
-- The file can't be opened.
-- The file's size differs from `mlp_save_size(g)`.
-- The file doesn't start with `MLP3` and version 1.
-- The file's count of weight matrices, or the rows or columns of any of them, differ from the graph's `mlp_param` nodes.
+0 on success. -1 if the read buffer can't be allocated, if the file can't be opened, or if the file fails one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks). [Troubleshooting](/mlp3ds/reference/saving/#mlp_load-returns--1) shows how to find which one.
 
 ### Caveats
 
@@ -100,18 +96,16 @@ The size of the weight file for this graph. [Weight file format](/mlp3ds/referen
 
 ### Caveats
 
-- The size depends only on the weights. It is the same for any batch size, and the same with or without `MLP3DS_NO_TRAINING`.
+- The size depends only on the shapes of the `mlp_param` nodes. It is the same for any batch size, and the same with or without `MLP3DS_NO_TRAINING`.
 
 ### Usage
 
-#### Allocate a buffer for a save
+#### Pick the length of a save buffer
+
+Print the size once while you develop. Then make a static buffer at least that long, such as `save` in the [`mlp_save_mem` usage](/mlp3ds/reference/saving/#keep-trained-weights-in-save-data).
 
 ```c
-size_t size = mlp_save_size(g);
-unsigned char *buf = malloc(size);
-if (buf && mlp_save_mem(g, buf, size) == 0)
-    store(buf, size);   /* your own code */
-free(buf);
+printf("a save takes %zu bytes\n", mlp_save_size(g));
 ```
 
 ## `mlp_save_mem`
@@ -129,24 +123,24 @@ int mlp_save_mem(const mlp_graph *g, void *buf, size_t size);
 
 ### Returns
 
-0 on success. -1 if `size` is less than `mlp_save_size(g)`. On -1, `buf` is not touched.
+0 on success. -1 if `size` is less than `mlp_save_size(g)`. On -1, it writes nothing to `buf`.
 
 ### Caveats
 
-- It writes exactly `mlp_save_size(g)` bytes. The bytes after them are not touched.
+- It writes exactly `mlp_save_size(g)` bytes, and writes nothing past them.
 - It doesn't allocate or open files, so it works with save data or any buffer you manage.
 
 ### Usage
 
 #### Keep trained weights in save data
 
-Write the weights into the buffer your save code stores.
+Write the weights into a buffer, then store it with your own save code, shown here as `write_save_data`.
 
 ```c
 static unsigned char save[4096];
 size_t size = mlp_save_size(g);
 if (size <= sizeof save && mlp_save_mem(g, save, size) == 0)
-    write_save_data(save, size);   /* your own save code */
+    write_save_data(save, size);
 ```
 
 ## `mlp_load_mem`
@@ -164,11 +158,7 @@ int mlp_load_mem(mlp_graph *g, const void *data, size_t size);
 
 ### Returns
 
-0 on success. -1 if any of these is true:
-
-- `size` differs from `mlp_save_size(g)`, by even one byte.
-- The bytes don't start with `MLP3` and version 1.
-- The count of weight matrices, or the rows or columns of any of them, differ from the graph's `mlp_param` nodes.
+0 on success. -1 if the bytes fail one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks).
 
 ### Caveats
 
@@ -222,3 +212,27 @@ LightLock_Lock(&lock);
 mlp_copy_params(play, train);
 LightLock_Unlock(&lock);
 ```
+
+## Troubleshooting
+
+### `mlp_load` returns -1
+
+`mlp_load` returns -1 for every failed check, and doesn't say which one failed. Compare the file's size with `mlp_save_size(g)` first:
+
+```c
+FILE *f = fopen(path, "rb");
+if (!f) {
+    printf("can't open %s\n", path);
+} else {
+    fseek(f, 0, SEEK_END);
+    printf("the file has %ld bytes, the network needs %zu\n", ftell(f), mlp_save_size(g));
+    fclose(f);
+}
+```
+
+Then act on what it prints:
+
+- If the sizes differ, the file comes from a network with other shapes, such as another number of units or layers. Build the same network as the program that saved the file. For a file from [`export`](/mlp3ds/reference/export-tool/#export), paste the C that it printed.
+- If the sizes match, the shapes can still differ. A network of 2 inputs, 8 units, and 2 outputs takes 212 bytes, and so does a network of 8 inputs, 2 units, and 8 outputs. Print the file's first bytes with `xxd`, as [Example](/mlp3ds/reference/file-format/#example) does, and compare each shape with your `mlp_param` nodes.
+- If the network needs 0 bytes, the graph has failed. Print `mlp_error(g)`.
+- If it prints `can't open`, check the path and that its folder exists. A `romfs:/` path also fails until you call `romfsInit()`.

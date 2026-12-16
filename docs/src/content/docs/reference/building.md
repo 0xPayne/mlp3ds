@@ -3,7 +3,7 @@ title: "Building a network"
 description: "The functions that add inputs, layers and activations to a graph."
 ---
 
-These functions add nodes to a graph and return the id of the node they add. The functions that add a loss are on [Losses](/mlp3ds/reference/losses/).
+These functions add nodes to a graph and return the id of the node they add. The header declares the losses between `mlp_softmax` and `mlp_param`. They have their own page, [Losses](/mlp3ds/reference/losses/). This page keeps `mlp_param`, `mlp_matmul`, and `mlp_add_bias` with the other builders because they make the nodes of a layer, as `mlp_dense` does.
 
 A builder that reads other nodes gives a node with the rows of the first node it reads. `mlp_matmul` takes the rows of `a`, for example. Losses are the exception, and give a 1x1 node. When the first node is an input, or is built on one, the rows follow [`mlp_set_batch`](/mlp3ds/reference/running/#mlp_set_batch) at run time.
 
@@ -70,13 +70,13 @@ The id of the layer's output node, `mlp_rows(g, x)` rows by `units` columns.
 
 - `units` must be at least 1. Otherwise the graph fails with `"shape must be at least 1x1"`.
 - Each call adds four nodes, in this order: `W`, `b`, `x W`, and `x W + b`. `W` and `b` are `mlp_param` nodes. `W` is `mlp_cols(g, x)` by `units`, and `b` is 1 by `units`. The returned id is the last, so `W` is node `id - 3` and `b` is node `id - 2`.
-- `W` starts at random values, uniform between plus and minus `sqrt(6 / mlp_cols(g, x))`, drawn from the graph's seed. This scheme is He-uniform. `b` starts at zero.
+- `W` starts at random values drawn from the graph's seed, uniform between plus and minus `sqrt(6 / mlp_cols(g, x))`, the He-uniform scheme. `b` starts at zero.
 
 ### Usage
 
 #### Add a hidden layer and an output layer
 
-A hidden layer is a layer between the input and the output, usually with an activation after it. This network gives 3 numbers for each sample of 60 floats.
+This network gives 3 numbers for each sample of 60 floats. [How a graph works](/mlp3ds/technical/how-it-works/) shows the nodes that these calls add.
 
 ```c
 int x = mlp_input(g, 1, 60);
@@ -86,7 +86,7 @@ int logits = mlp_dense(g, hidden, 3);
 
 ## `mlp_relu`, `mlp_leaky_relu`, `mlp_sigmoid`, `mlp_tanh`
 
-Each adds a node that applies an activation function to every number of `x` on its own.
+Each adds a node that applies an activation function to every number of `x` separately.
 
 ```c
 int mlp_relu(mlp_graph *g, int x);
@@ -99,8 +99,10 @@ int mlp_tanh(mlp_graph *g, int x);
 |---|---|---|
 | `mlp_relu` | `x` above zero, 0 otherwise | 0 and up |
 | `mlp_leaky_relu` | `x` above zero, `0.01 x` otherwise | any number |
-| `mlp_sigmoid` | `1 / (1 + e^-x)` | between 0 and 1 |
-| `mlp_tanh` | `tanh(x)` | between -1 and 1 |
+| `mlp_sigmoid` | `1 / (1 + e^-x)` | 0 to 1, ends included |
+| `mlp_tanh` | `tanh(x)` | -1 to 1, ends included |
+
+The ranges include their ends because float32 rounds. `mlp_sigmoid` gives exactly 1 at `x` = 20 and exactly 0 at `x` = -200. `mlp_tanh` gives exactly 1 and -1 at plus and minus 10.
 
 ### Parameters
 
@@ -134,17 +136,21 @@ int mlp_softmax(mlp_graph *g, int x);
 
 ### Parameters
 
-- `x`: The node to turn into probabilities. It is usually the last `mlp_dense`, which gives raw scores called logits, one column for each class.
+- `x`: The node to turn into probabilities. It is usually the last `mlp_dense`, whose outputs are the logits, one column for each class.
 
 ### Returns
 
 The id of the new node, the same shape as `x`.
 
+### Caveats
+
+- Don't pass an `mlp_softmax` node to `mlp_softmax_xent`. Pass the logits, as [`mlp_softmax_xent`](/mlp3ds/reference/losses/#mlp_softmax_xent) explains.
+
 ### Usage
 
 #### Read probabilities and train on the same logits
 
-Build the softmax and the loss from the same logits. Run `probs` to read the answer. Run `loss` to train.
+Build the softmax and the loss from the same logits. `hidden` is the last activation, and `y` is the labels input. Run `probs` to read the answer. Run `loss` to train.
 
 ```c
 int logits = mlp_dense(g, hidden, 3);
@@ -154,7 +160,7 @@ int loss = mlp_softmax_xent(g, logits, y);
 
 ## `mlp_param`
 
-Adds a matrix of weights that training changes.
+Adds a matrix of weights that starts at zero.
 
 ```c
 int mlp_param(mlp_graph *g, int rows, int cols);
@@ -172,14 +178,14 @@ The id of the new node, `rows` by `cols`.
 ### Caveats
 
 - `rows` and `cols` must be at least 1. Otherwise the graph fails with `"shape must be at least 1x1"`.
-- An `mlp_param` node starts at zero, whatever the seed. To start it at other values, write them through `mlp_data`.
+- The seed doesn't change the zeros. To start at other values, write them through `mlp_data`.
 - `mlp_save`, `mlp_load`, and `mlp_copy_params` handle every `mlp_param` node, in the order you made them. Adding one changes the weight file, so files saved before it no longer load.
 
 ### Usage
 
 #### Build a dense layer by hand
 
-These three lines make the same nodes as `mlp_dense(g, x, 32)`, and save the same weight file layout. The difference is that `w` starts at zero.
+Except that `w` starts at zero, these three lines make the same nodes and weight file layout as `mlp_dense(g, x, 32)`. `x` is an input of 60 floats.
 
 ```c
 int w = mlp_param(g, 60, 32);
@@ -212,9 +218,11 @@ The id of the new node, `mlp_rows(g, a)` rows by `mlp_cols(g, b)` columns.
 
 #### Multiply by weights with no bias
 
+These two lines give 3 numbers for each sample, with no bias. `hidden` is a node with 32 columns, such as `mlp_relu(g, mlp_dense(g, x, 32))`.
+
 ```c
 int w = mlp_param(g, 32, 3);
-int scores = mlp_matmul(g, hidden, w);
+int product = mlp_matmul(g, hidden, w);
 ```
 
 ## `mlp_add_bias`
@@ -242,8 +250,9 @@ The id of the new node, the same shape as `x`.
 
 #### Add a bias after a matrix product
 
+These two lines add a bias of 3 numbers to `product` from the [`mlp_matmul` usage](/mlp3ds/reference/building/#multiply-by-weights-with-no-bias).
+
 ```c
-int w = mlp_param(g, 32, 3);
 int b = mlp_param(g, 1, 3);
-int logits = mlp_add_bias(g, mlp_matmul(g, hidden, w), b);
+int logits = mlp_add_bias(g, product, b);
 ```

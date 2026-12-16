@@ -9,9 +9,9 @@ Both optimizers follow the same rules:
 
 - They use the gradients that the last `mlp_backward` left. A second step without a new `mlp_backward` applies the same gradients again.
 - They change every `mlp_param` node in the graph, including any that the loss doesn't read.
-- They share one state buffer for each weight. Use one optimizer for each graph. If you switch, the first steps of the new optimizer use the old one's state.
+- `mlp_sgd` keeps its velocity in the buffer where `mlp_adam` keeps its first average. If you switch from Adam to SGD partway through training, SGD starts from Adam's average as its velocity. Use one optimizer for each graph.
 
-**A build with [`MLP3DS_NO_TRAINING`](/mlp3ds/reference/#mlp3ds_no_training) leaves out all four functions on this page.** A call to one of them then fails to build.
+**A build with [`MLP3DS_NO_TRAINING`](/mlp3ds/reference/#mlp3ds_no_training) leaves out all four functions on this page.** Calling one of them in that build fails to compile or link.
 
 ## `mlp_backward`
 
@@ -58,6 +58,14 @@ Takes one training step with Adam. Adam keeps a running average of each weight's
 void mlp_adam(mlp_graph *g, float lr);
 ```
 
+Each call updates every weight `w` from its gradient `grad` with these three lines. `t` counts the calls to `mlp_adam` on the graph, from 1.
+
+```text
+m = 0.9 * m + 0.1 * grad
+v = 0.999 * v + 0.001 * grad * grad
+w = w - lr * (m / (1 - 0.9^t)) / (sqrt(v / (1 - 0.999^t)) + 1e-8)
+```
+
 ### Parameters
 
 - `lr`: The learning rate, which scales each step. 0.001 is a usual rate. The XOR example uses 0.05, and the gesture example uses 0.01.
@@ -69,24 +77,21 @@ Nothing.
 ### Caveats
 
 - The two averages for each weight, and a count of the steps, live in the graph. `mlp_save`, `mlp_load`, and `mlp_copy_params` skip them, so a new graph that loads saved weights starts Adam from zero.
-- β1 is 0.9, β2 is 0.999, and ε is 1e-8. You can't change them.
+- The constants 0.9, 0.999, and 1e-8 in the update are fixed. You can't change them.
 
 ### Usage
 
-#### Take one step and read the loss
+#### Take one step after `mlp_backward`
 
-[`examples/3ds-gesture/gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) trains its network with these three calls.
+Call it after `mlp_backward` in each training step, as [`examples/3ds-gesture/gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) does.
 
 ```c
-mlp_forward(g, loss);
-mlp_backward(g, loss);
 mlp_adam(g, 0.01f);
-float now = mlp_data(g, loss)[0];   /* the loss before this step */
 ```
 
 ## `mlp_sgd`
 
-Takes one training step with stochastic gradient descent and momentum. For each weight, it sets `velocity = momentum * velocity - lr * gradient`, then adds `velocity` to the weight.
+Takes one training step with stochastic gradient descent and momentum. For each weight `w` with gradient `grad`, it sets `velocity = momentum * velocity - lr * grad`, then adds `velocity` to `w`.
 
 ```c
 void mlp_sgd(mlp_graph *g, float lr, float momentum);
@@ -109,14 +114,10 @@ Nothing.
 
 #### Train with momentum
 
-The library's tests train XOR this way for 2,000 steps.
+The library's tests train XOR for 2,000 steps with this call in place of `mlp_adam` in the [training loop](/mlp3ds/reference/training/#run-training-steps).
 
 ```c
-for (int step = 0; step < 2000; step++) {
-    mlp_forward(g, loss);
-    mlp_backward(g, loss);
-    mlp_sgd(g, 0.1f, 0.9f);
-}
+mlp_sgd(g, 0.1f, 0.9f);
 ```
 
 ## `mlp_grad`

@@ -60,7 +60,7 @@ The weights live in `mlp_param` nodes. Each `mlp_dense` makes two of them. Nothi
 
 A builder that gets a bad argument records an error message in the graph and returns -1. The graph has failed from then on.
 
-Every node argument of a builder must be an id from this graph. Any other id, -1 included, fails the graph with `"invalid node id"`. The other errors are under each builder's caveats, and the [error messages](/mlp3ds/reference/graphs/#error-messages) table lists them all.
+Every node argument of a builder must be an id from this graph. Any other id, -1 included, fails the graph with `"invalid node id"`. The other errors are under each function's caveats, and the [error messages](/mlp3ds/reference/graphs/#error-messages) table lists them all.
 
 Once the graph has failed:
 
@@ -68,11 +68,16 @@ Once the graph has failed:
 - `mlp_set_batch`, `mlp_forward`, `mlp_backward`, `mlp_adam`, and `mlp_sgd` do nothing.
 - `mlp_save_size` returns 0, and `mlp_save`, `mlp_load`, `mlp_save_mem`, `mlp_load_mem`, and `mlp_copy_params` return -1.
 
-So you don't check every call. Build the whole network, then [check `mlp_error` once](/mlp3ds/reference/graphs/#check-the-network-once-you-build-it). The graph keeps the first error and never clears it. To recover, free the graph and build a new one.
+You don't need to check every call. Build the whole network, then [check `mlp_error` once](/mlp3ds/reference/graphs/#check-the-network-once-you-build-it). The graph keeps the first error and never clears it. To recover, free the graph and build a new one.
 
-Builders and `mlp_backward` are the only functions that record errors. A failed save, load, or copy returns -1, records nothing, and leaves the graph working.
+Builders, `mlp_set_batch`, and `mlp_backward` are the only functions that record errors. A failed save, load, or copy returns -1, records nothing, and leaves the graph working.
 
-The sections for each function don't repeat these rules.
+## Troubleshooting
+
+Two pages end with a troubleshooting section, one heading for each symptom:
+
+- [The loss turns into NaN, stays at 0, or stops falling](/mlp3ds/reference/losses/#troubleshooting).
+- [`mlp_load` returns -1](/mlp3ds/reference/saving/#mlp_load-returns--1).
 
 ## Version macros
 

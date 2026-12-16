@@ -25,14 +25,14 @@ Nothing.
 
 - Each input uses at most the rows it was built with. A larger `rows` uses all of them, and the buffers never grow.
 - `rows` applies to every input at once, labels and targets included. Write that many rows into each.
-- Pass at least 1. `mlp_set_batch` doesn't check, and a loss over 0 rows divides by zero.
+- `rows` must be at least 1. Otherwise the graph fails with `"batch needs at least 1 row"`.
 - The setting lasts until the next call.
 
 ### Usage
 
 #### Run one sample on a training graph
 
-A graph built for 16 samples can run one, so you don't need a second graph to answer during play. [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) runs one sample this way.
+A graph built for 16 samples can run one, so you don't need a second graph to answer during play. [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) runs one sample this way. `in` is the input, `pred` is the output, and `ball` holds the sample's 2 floats.
 
 ```c
 mlp_set_batch(g, 1);
@@ -43,14 +43,15 @@ float landing = mlp_data(g, pred)[0];
 
 #### Train on fewer samples than the batch holds
 
-Before you have 16 samples, train on the ones you have.
+Before you have 16 samples, train on the ones you have. `count` is the number of samples you have recorded. Skip the step while `count` is 0, because a batch of 0 rows fails the graph.
 
 ```c
-int rows = count < 16 ? count : 16;
-mlp_set_batch(g, rows);
-mlp_forward(g, loss);
-mlp_backward(g, loss);
-mlp_adam(g, 0.01f);
+if (count > 0) {
+    mlp_set_batch(g, count < 16 ? count : 16);
+    mlp_forward(g, loss);
+    mlp_backward(g, loss);
+    mlp_adam(g, 0.01f);
+}
 ```
 
 ## `mlp_forward`
@@ -79,7 +80,7 @@ Nothing. Read the results with `mlp_data`.
 
 #### Run the network on one sample
 
-Write the sample, run the network, and read the class it picked.
+Write the sample, run the network, and read the class it picked. `sample` is an array of 60 floats, and `probs` is an `mlp_softmax` node.
 
 ```c
 memcpy(mlp_data(g, x), sample, sizeof sample);
@@ -114,7 +115,7 @@ A pointer to the node's floats, row after row. The value at row `i`, column `j` 
 
 #### Write a batch of samples
 
-Each sample is one row of `cols` floats.
+Copy each sample into its own row. `x` is an input of 16 rows and 60 columns, and `samples` holds 16 samples of 60 floats.
 
 ```c
 float *in = mlp_data(g, x);
@@ -123,6 +124,8 @@ for (int i = 0; i < 16; i++)
 ```
 
 #### Read every probability
+
+Run the network, then print one probability for each of the 3 classes, where `probs` is an `mlp_softmax` node.
 
 ```c
 mlp_forward(g, probs);
@@ -152,6 +155,8 @@ int mlp_cols(const mlp_graph *g, int node);
 
 #### Print the class of every sample in a batch
 
+The loop stops at `mlp_rows`, so it covers only the rows that `mlp_set_batch` left in use. `probs` is an `mlp_softmax` node.
+
 ```c
 mlp_forward(g, probs);
 for (int i = 0; i < mlp_rows(g, probs); i++)
@@ -180,11 +185,13 @@ A column from 0 to `mlp_cols(g, node) - 1`. It returns -1 if the graph has no su
 - It reads the node's current values and doesn't run the network. Call `mlp_forward` first.
 - When two columns tie for the largest value, it returns the lower one.
 - The row limit follows `mlp_set_batch`. After `mlp_set_batch(g, 1)`, row 1 returns -1.
-- The softmax and its logits give the same column, because softmax keeps the order of each row. If you only need the class, you can skip the softmax.
+- The softmax and its logits give the same column, because softmax keeps the order of each row.
 
 ### Usage
 
 #### Count the right answers in a batch
+
+Compare the column that `mlp_argmax` picks with each sample's class, where `classes[i]` is the class of sample `i`.
 
 ```c
 mlp_forward(g, probs);

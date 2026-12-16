@@ -15,7 +15,7 @@ int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 
 ### Parameters
 
-- `logits`: The raw scores, one row per sample and one column per class. It is usually the last `mlp_dense`.
+- `logits`: The raw outputs before softmax, one row per sample and one column per class. It is usually the last `mlp_dense`.
 - `labels`: The right answers, the same shape as `logits`, usually an input. Each row is one-hot, with 1 in the column of the right class and 0 elsewhere. Any row of probabilities that sums to 1 also works.
 
 ### Returns
@@ -25,7 +25,7 @@ The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss
 ### Caveats
 
 - `labels` must be built with the same rows and columns as `logits`. Otherwise the graph fails with `"softmax_xent: logits and labels differ in shape"`.
-- Pass the logits, not an `mlp_softmax` node. The loss applies softmax itself, so a softmax node gets softmax twice and the loss measures the wrong thing.
+- Pass the logits, not an `mlp_softmax` node. The loss applies softmax itself, so a softmax node gets softmax twice and the loss [stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early).
 - The average covers the rows in use. After `mlp_set_batch(g, n)`, only the first `n` samples count.
 
 ### Usage
@@ -43,7 +43,7 @@ int loss = mlp_softmax_xent(g, logits, y);
 
 #### Write one-hot labels
 
-Zero the labels, then put a 1 in the column of each sample's class.
+Zero the labels, then put a 1 in the column of each sample's class, where `classes[i]` is the class of sample `i`.
 
 ```c
 float *labels = mlp_data(g, y);
@@ -72,7 +72,7 @@ The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean
 ### Caveats
 
 - `target` must be built with the same rows and columns as `pred`. Otherwise the graph fails with `"mse: pred and target differ in shape"`.
-- The loss divides the sum of the squares by the rows in use times the columns. A loss that divides by the rows alone is `cols` times larger.
+- The loss divides the sum of the squares by the rows in use times the columns. PyTorch's `nn.MSELoss(reduction="sum")` doesn't divide, so it gives `rows * cols` times this value.
 
 ### Usage
 
@@ -87,3 +87,31 @@ int hidden = mlp_relu(g, mlp_dense(g, in, 64));
 int pred = mlp_dense(g, hidden, 1);
 int loss = mlp_mse(g, pred, target);
 ```
+
+## Troubleshooting
+
+### The loss turns into NaN
+
+The learning rate is too high. Each step moves the weights too far, so the loss grows until it reaches `inf`, and the step after that makes it `nan`. Every later step gives `nan` too.
+
+Free the graph, build a new one, and train with a rate 10 times lower. With `mlp_sgd`, loading saved weights into the same graph isn't enough, because the velocity it keeps in the graph is `nan` too.
+
+### The loss stays at 0
+
+The labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
+
+Write a one-hot row for each sample before `mlp_forward`, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.
+
+### The loss stops falling early
+
+Two causes stop the loss above 0.
+
+The first is an `mlp_softmax` node passed to `mlp_softmax_xent`. The loss then applies softmax twice, and it can't fall below `ln(1 + (n - 1) / e)` for `n` classes. That floor is 0.31 for 2 classes, 0.55 for 3, and 1.46 for 10. `mlp_argmax` can still pick the right classes. Pass the logits instead.
+
+The second is a learning rate so high that every `mlp_relu` gives 0 for every sample. No gradient passes back through a ReLU that gives 0, so training stops. The network gives the same output for every sample, and `mlp_data` on the ReLU node holds only zeros. With `mlp_mse`, that output is the mean of the targets. Free the graph, build a new one, and train with a lower rate.
+
+### The loss falls, but the network picks the wrong class
+
+The labels hold class numbers, not one-hot rows. A line such as `labels[i * 3] = classes[i]` writes the class number into column 0. Each sample of class 0 then gets a row of zeros, and every other sample points at column 0. The loss falls close to 0 while `mlp_argmax` gets most samples wrong.
+
+Write a 1 in the column of each sample's class, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.

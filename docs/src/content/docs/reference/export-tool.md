@@ -3,7 +3,7 @@ title: "export_mlp3.py"
 description: "The functions in export_mlp3.py."
 ---
 
-[`tools/export_mlp3.py`](https://github.com/0xPayne/mlp3ds/blob/main/tools/export_mlp3.py) writes weights trained in Python as an mlp3ds weight file. It needs numpy. `export` also needs PyTorch. [Train on a PC](/mlp3ds/technical/train-on-pc/) shows how to import it.
+[`tools/export_mlp3.py`](https://github.com/0xPayne/mlp3ds/blob/main/tools/export_mlp3.py) writes weights trained in Python as an mlp3ds weight file. It needs numpy. `export` also needs PyTorch. [Train on a PC](/mlp3ds/technical/train-on-pc/) trains a network in Python and loads it on a 3DS.
 
 ## `export`
 
@@ -45,7 +45,7 @@ The C code as a string. `export` also prints it.
 | `ValueError` | `layer i (...): mlp3ds's softmax runs over each row, so dim must be 1 or -1` | A `Softmax` runs over another dimension. |
 | `ValueError` | `the model has no Linear layer, so there are no weights to export` | The model has layers, but none of them is a `Linear`. |
 
-In each message, `i` counts the layers from 0. The parentheses hold PyTorch's description of the layer.
+In each message, `i` counts layers from 0. `export` counts each module that has no children, in the order `model.modules()` lists them, so it flattens nested modules and counts skipped layers. The parentheses hold PyTorch's description of the layer.
 
 ### Caveats
 
@@ -58,9 +58,14 @@ In each message, `i` counts the layers from 0. The parentheses hold PyTorch's de
 
 #### Export a trained classifier
 
-Build and train the model in PyTorch, then call `export`.
+Add the repository's `tools` folder to Python's path, import `export`, then build, train, and export the model.
 
 ```python
+import sys
+sys.path.insert(0, "path/to/mlp3ds/tools")
+from export_mlp3 import export
+from torch import nn
+
 model = nn.Sequential(nn.Linear(784, 128), nn.ReLU(), nn.Linear(128, 10))
 # ... train it ...
 export(model, "net.mlp3")
@@ -87,7 +92,7 @@ write_mlp3(path, params)
 ### Parameters
 
 - `path`: The weight file to write.
-- `params`: The weight matrices, in the order of [Matrix order](/mlp3ds/reference/file-format/#matrix-order). `write_mlp3` converts each one to little-endian float32.
+- `params`: The weight matrices, in the order of [Matrix order](/mlp3ds/reference/file-format/#matrix-order). `write_mlp3` converts each matrix to little-endian float32.
 
 ### Returns
 
@@ -104,9 +109,20 @@ write_mlp3(path, params)
 
 #### Export a Keras model
 
-This call writes the weights of a Keras `Sequential` of `Dense` layers. [With Keras](/mlp3ds/technical/train-on-pc/#with-keras) says which models it fits and how to build the matching network.
+This code writes the weights of a trained Keras `Sequential` of `Dense` layers, `model`. [With Keras](/mlp3ds/technical/train-on-pc/#with-keras) says which models it fits and how to build the matching network.
 
 ```python
-write_mlp3("net.mlp3", [w.reshape(1, -1) if w.ndim == 1 else w
-                        for layer in model.layers for w in layer.get_weights()])
+import sys
+sys.path.insert(0, "path/to/mlp3ds/tools")
+from export_mlp3 import write_mlp3
+
+params = []
+for layer in model.layers:
+    # get_weights() gives W as inputs by units, then b as a vector of units
+    for w in layer.get_weights():
+        # write_mlp3 takes only 2-D matrices, so make b 1 by units
+        if w.ndim == 1:
+            w = w.reshape(1, -1)
+        params.append(w)
+write_mlp3("net.mlp3", params)
 ```

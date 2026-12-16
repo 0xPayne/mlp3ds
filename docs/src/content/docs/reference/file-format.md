@@ -45,9 +45,15 @@ A PyTorch `nn.Linear` stores its weight the other way around, units by inputs. `
 
 ## Example
 
-The first 32 bytes of [`examples/3ds-embedded/data/xor.bin`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-embedded/data/xor.bin), a network with 2 inputs, 8 hidden units, and 2 outputs:
+The file [`examples/3ds-embedded/data/xor.bin`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-embedded/data/xor.bin) holds a network with 2 inputs, 8 hidden units, and 2 outputs. Run this command from the repository root to print its first 32 bytes:
 
+```sh
+xxd -l 32 examples/3ds-embedded/data/xor.bin
 ```
+
+It prints the header and the start of the first matrix:
+
+```text
 00000000: 4d4c 5033 0100 0000 0400 0000 0200 0000  MLP3............
 00000010: 0800 0000 1868 23c0 1588 fe3f 7cd6 0cc0  .....h#....?|...
 ```
@@ -73,4 +79,4 @@ The whole file is 212 bytes: the 12-byte header, 4 shapes of 8 bytes, and 42 flo
 - The matrix count equals the graph's number of `mlp_param` nodes.
 - Each matrix's rows and columns equal those of the matching `mlp_param` node.
 
-The values themselves are not checked. The file has no checksum, no layer types, and no activations.
+Loading doesn't check the values. The file has no checksum, no layer types, and no activations.

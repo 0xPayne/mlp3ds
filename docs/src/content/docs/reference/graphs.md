@@ -3,7 +3,7 @@ title: "Graphs"
 description: "The functions that make, free and check a graph."
 ---
 
-A graph holds one network: its nodes, their values, and the weights. The header declares `mlp_bytes` last, after the saving functions.
+A graph holds one network: its nodes, their values, and the weights.
 
 ## `mlp_new`
 
@@ -19,12 +19,10 @@ mlp_graph *mlp_new(uint32_t seed);
 
 ### Returns
 
-A pointer to the new graph. It is never `NULL`. If memory runs out, `mlp_new` returns a graph that has already failed, and `mlp_error` on it returns `"out of memory"`.
+A pointer to the new graph, never `NULL`. If memory runs out, `mlp_new` returns a graph that has already failed, and `mlp_error` on it returns `"out of memory"`. A `NULL` check never fires. To catch running out of memory, call `mlp_error` after you build.
 
 ### Caveats
 
-- Don't compare the pointer with `NULL` to catch running out of memory. The check never fires. Call `mlp_error` after you build instead.
-- The seed affects only `mlp_dense`.
 - Each `mlp_dense` draws its weights from the same sequence, in the order you call it. If you add a layer, or build the layers in another order, the starting weights of the later layers change even with the same seed.
 
 ### Usage
@@ -79,10 +77,6 @@ const char *mlp_error(const mlp_graph *g);
 
 `NULL` while the graph has not failed. After a failure, the message of the first one, from the table below. The message is a string constant. Don't free it or write to it.
 
-### Caveats
-
-- Which functions record an error, and what the graph does after one, is under [Errors](/mlp3ds/reference/#errors).
-
 ### Error messages
 
 | Message | Cause |
@@ -90,10 +84,11 @@ const char *mlp_error(const mlp_graph *g);
 | `out of memory` | `mlp_new` or a builder could not allocate. |
 | `shape must be at least 1x1` | `mlp_input` or `mlp_param` got `rows` or `cols` below 1, or `mlp_dense` got `units` below 1. |
 | `invalid node id` | A builder got a node id that the graph doesn't have, such as -1. |
-| `matmul: inner dimensions differ` | In `mlp_matmul`, the columns of `a` differ from the rows of `b`. |
-| `add_bias: bias must be 1 x cols(x)` | In `mlp_add_bias`, the bias is not 1 row by the columns of `x`. |
 | `softmax_xent: logits and labels differ in shape` | In `mlp_softmax_xent`, the logits and the labels have different rows or columns. |
 | `mse: pred and target differ in shape` | In `mlp_mse`, the prediction and the target have different rows or columns. |
+| `matmul: inner dimensions differ` | In `mlp_matmul`, the columns of `a` differ from the rows of `b`. |
+| `add_bias: bias must be 1 x cols(x)` | In `mlp_add_bias`, the bias is not 1 row by the columns of `x`. |
+| `batch needs at least 1 row` | `mlp_set_batch` got `rows` below 1. |
 | `backward needs a 1x1 loss node` | `mlp_backward` got a node that is not 1 by 1. |
 | `backward needs a computed loss, not an input or param` | `mlp_backward` got an input or an `mlp_param` node. |
 
