@@ -82,9 +82,10 @@ static void features(const paddle_ball *b, float f[2])
 int paddle_net_build(paddle_net *n, uint32_t seed)
 {
     memset(n, 0, sizeof *n);
+    n->rng = seed | 1;
     n->g = mlp_new(seed);
-    n->in = mlp_input(n->g, PADDLE_EXAMPLES, 2);
-    n->target = mlp_input(n->g, PADDLE_EXAMPLES, 1);
+    n->in = mlp_input(n->g, PADDLE_BATCH, 2);
+    n->target = mlp_input(n->g, PADDLE_BATCH, 1);
     int hidden = mlp_relu(n->g, mlp_dense(n->g, n->in, 64));
     n->pred = mlp_dense(n->g, hidden, 1);
     n->loss = mlp_mse(n->g, n->pred, n->target);
@@ -120,9 +121,21 @@ float paddle_train_step(paddle_net *n)
 {
     if (n->count == 0)
         return 0.0f;
-    mlp_set_batch(n->g, n->count);
-    memcpy(mlp_data(n->g, n->in), n->launches, n->count * sizeof n->launches[0]);
-    memcpy(mlp_data(n->g, n->target), n->landings, n->count * sizeof n->landings[0]);
+    int rows = n->count < PADDLE_BATCH ? n->count : PADDLE_BATCH;
+    float *in = mlp_data(n->g, n->in), *target = mlp_data(n->g, n->target);
+    for (int i = 0; i < rows; i++) {
+        int k = i;
+        if (n->count > PADDLE_BATCH) {
+            n->rng ^= n->rng << 13;
+            n->rng ^= n->rng >> 17;
+            n->rng ^= n->rng << 5;
+            k = n->rng % n->count;
+        }
+        in[2 * i] = n->launches[k][0];
+        in[2 * i + 1] = n->launches[k][1];
+        target[i] = n->landings[k];
+    }
+    mlp_set_batch(n->g, rows);
     mlp_forward(n->g, n->loss);
     mlp_backward(n->g, n->loss);
     mlp_adam(n->g, 0.02f);

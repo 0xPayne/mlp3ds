@@ -20,7 +20,9 @@
 #define PADDLE_REACH    ((PADDLE_HEIGHT + PADDLE_BALL) / 2)   /* a paddle hits the
                                  ball when their centres are this close */
 #define PADDLE_CPU_MOVE 3.0f     /* how far the CPU paddle moves in a frame */
-#define PADDLE_EXAMPLES 64       /* rallies it remembers, also the batch */
+#define PADDLE_EXAMPLES 64       /* rallies it remembers */
+#define PADDLE_BATCH    16       /* rallies in each training step, picked at random,
+                                    so a step costs the same however many it holds */
 #define PADDLE_STEPS    400      /* Adam steps after each new rally */
 
 typedef struct {
@@ -33,6 +35,7 @@ typedef struct {
     float      launches[PADDLE_EXAMPLES][2];
     float      landings[PADDLE_EXAMPLES];
     int        count, next;      /* examples held, and the slot to write */
+    uint32_t   rng;              /* picks each step's rallies */
 } paddle_net;
 
 typedef enum {
@@ -62,7 +65,7 @@ void  paddle_net_free(paddle_net *n);
 float paddle_predict(paddle_net *n, const paddle_ball *launch);
 /* Adds a rally: the ball at launch, and the height it reached. */
 void  paddle_remember(paddle_net *n, const paddle_ball *launch, float landed_y);
-/* One Adam step on every rally held. Returns the loss. */
+/* One Adam step on up to PADDLE_BATCH rallies held. Returns the loss. */
 float paddle_train_step(paddle_net *n);
 
 #endif
