@@ -132,7 +132,7 @@ CI builds [`examples/3ds-xor`](examples/3ds-xor/main.c) and [`examples/3ds-embed
 
 The header works from C and C++. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
 
-## Feed it your own input
+## Turn 3DS input into floats
 
 A network needs the same number of floats for every sample, scaled to be near 1. The two example apps show how to get there from 3DS input:
 

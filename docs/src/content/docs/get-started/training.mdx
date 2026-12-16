@@ -115,7 +115,7 @@ step 2500  loss 0.262
 225 of 256 test samples right
 ```
 
-Large floats give large logits from the first training step, so the first loss is 41.673 in place of 1.059. The network ends with 225 of 256 test samples right in place of 252. Keep your floats between about -1 and 1. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
+Large floats give large logits from the first training step, so the first loss is 41.673 in place of 1.059. The network ends with 225 of 256 test samples right in place of 252. Keep your floats between about -1 and 1. [Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
 
 ## How it stores the samples
 
@@ -175,4 +175,4 @@ You can now train a network on samples you choose, count how many test samples i
 
 ## Next steps
 
-[Feed it your own input](/mlp3ds/technical/your-own-input/) turns 3DS input, such as the gyroscope or the touchscreen, into samples. To train a network that gives a number, such as where a ball lands, use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.
+[Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) turns 3DS input, such as the gyroscope or the touchscreen, into samples. To train a network that gives a number, such as where a ball lands, use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.

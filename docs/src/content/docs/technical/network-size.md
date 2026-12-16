@@ -28,7 +28,7 @@ Choose the answers before you ship. A weight file loads only into a graph built 
 
 ## The input count is a choice too
 
-The number of inputs comes from how you turn your input into floats. The gesture app records up to 120 frames of three gyroscope axes. It resamples each recording to 20 steps before the network sees it, so the network takes 60 floats instead of up to 360. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats.
+The number of inputs comes from how you turn your input into floats. The gesture app records up to 120 frames of three gyroscope axes. It resamples each recording to 20 steps before the network sees it, so the network takes 60 floats instead of up to 360. [Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats.
 
 ## Sizes that worked in the examples
 

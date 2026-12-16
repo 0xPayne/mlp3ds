@@ -49,7 +49,7 @@ Each job in the app uses a few library calls:
 | Name a motion | `mlp_data`, `mlp_forward`, `mlp_argmax` | `gesture_classify` |
 | Quit | `mlp_free` | `main` in `main.c` |
 
-`gesture_features` turns a recording into the 60 inputs. It drops the still frames before and after the motion. It resamples what is left to 20 steps of three axes. Then it divides the 60 floats by their RMS, the root mean square. The RMS is the square root of the average of the squared floats, so it measures how large they are overall. After the division, a small turn and a large turn of the same shape give the same inputs. [Feed it your own input](/mlp3ds/technical/your-own-input/) explains why inputs need this scaling.
+`gesture_features` turns a recording into the 60 inputs. It drops the still frames before and after the motion. It resamples what is left to 20 steps of three axes. Then it divides the 60 floats by their RMS, the root mean square. The RMS is the square root of the average of the squared floats, so it measures how large they are overall. After the division, a small turn and a large turn of the same shape give the same inputs. [Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) explains why inputs need this scaling.
 
 ## Design choices
 
