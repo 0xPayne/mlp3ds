@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml/badge.svg)](https://github.com/0xPayne/mlp3ds/actions/workflows/ci.yml)
 
-Neural networks for Nintendo 3DS homebrew. mlp3ds is a C99 library that runs a network inside your program and trains it on the console, from data the player gives it. You can also train a network on a PC with PyTorch or Keras and load the weights on the console.
+Neural networks for Nintendo 3DS homebrew. mlp3ds is a C99 library that builds multilayer perceptrons. It runs a network inside your program and trains it on the console, from data the player gives it. You can also train a network on a PC with PyTorch or Keras and load the weights on the console.
 
 A network takes a fixed number of floats, such as 60 gyroscope readings or the 784 pixels of a drawing. It gives back a score for each answer you defined, such as each gesture or each digit. You teach it by showing it examples with the right answer.
 
