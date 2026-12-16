@@ -315,6 +315,18 @@ static void test_set_batch(void)
 
     mlp_set_batch(big, 99);
     CHECK(mlp_rows(big, xb) == 4);
+
+    /* Fewer than 1 row fails the graph instead of running a broken batch */
+    mlp_set_batch(small, 0);
+    CHECK(mlp_error(small) && strstr(mlp_error(small), "batch"));
+    CHECK(mlp_rows(small, xs) == 2);
+    mlp_graph *neg = mlp_new(7);
+    int xn = mlp_input(neg, 2, 3);
+    int ln = mlp_dense(neg, xn, 2);
+    mlp_set_batch(neg, -2);
+    mlp_forward(neg, ln);
+    CHECK(mlp_error(neg) && mlp_rows(neg, xn) == 2);
+    mlp_free(neg);
     mlp_free(big);
     mlp_free(small);
 }

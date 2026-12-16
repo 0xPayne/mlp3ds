@@ -111,6 +111,10 @@ void mlp_set_batch(mlp_graph *g, int rows)
 {
     if (g->err)
         return;
+    if (rows < 1) {
+        mlp__fail(g, "batch needs at least 1 row");
+        return;
+    }
     for (int i = 0; i < g->n; i++) {
         mlp_node *n = &g->nodes[i];
         if (n->op == OP_INPUT)

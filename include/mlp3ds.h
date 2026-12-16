@@ -58,7 +58,7 @@ int mlp_matmul(mlp_graph *g, int a, int b);
 int mlp_add_bias(mlp_graph *g, int x, int bias);
 
 /* Running. Use the first `rows` rows of every input, up to the rows it was
- * built with. */
+ * built with. Fewer than 1 row fails the graph. */
 void mlp_set_batch(mlp_graph *g, int rows);
 /* Evaluate every node up to and including `node`. */
 void mlp_forward(mlp_graph *g, int node);
