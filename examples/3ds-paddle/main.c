@@ -82,9 +82,11 @@ static void loop(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
                 break;
             ui.history = ui.rallies = ui.step = steps_left = 0;
             ui.guess = -1;
-            ui.show = SHOW_FORGOT;
-            pause = PAUSE_FRAMES;
             serve(&ui.ball);
+            if (ui.show != SHOW_START) {
+                ui.show = SHOW_FORGOT;
+                pause = PAUSE_FRAMES;
+            }
         }
         if (ui.show == SHOW_START && (down & KEY_A))
             ui.show = SHOW_PLAY;
