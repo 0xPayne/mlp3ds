@@ -97,6 +97,8 @@ These rules come from the pstack `unslop` and `technical-writing` skills. A crit
 | training step | iteration |
 | train, training | learn, except "the network learns" in plain explanation |
 | run the network, inference | predict, evaluate |
+| logits (the raw outputs before softmax) | scores |
+| probabilities (the softmax outputs, which add up to 1) | scores, confidences |
 | give a number (for `mlp_mse` networks) | predict a number, regression |
 | sample (each recorded gesture, drawing, or rally) | example, which means the example apps |
 | Old 3DS | o3DS, original 3DS |
