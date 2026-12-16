@@ -93,10 +93,12 @@ These rules come from the pstack `unslop` and `technical-writing` skills. A crit
 | node, node id | tensor, layer handle |
 | sample | example row, data point |
 | input | feature vector (say "the floats you give the network") |
-| weights | parameters, except in API text that names `mlp_param` |
+| weights (every number training changes, biases included) | parameters, except in API text that names `mlp_param` |
 | training step | iteration |
 | train, training | learn, except "the network learns" in plain explanation |
 | run the network, inference | predict, evaluate |
+| give a number (for `mlp_mse` networks) | predict a number, regression |
+| sample (each recorded gesture, drawing, or rally) | example, which means the example apps |
 | Old 3DS | o3DS, original 3DS |
 | weight file | checkpoint, model file |
 
