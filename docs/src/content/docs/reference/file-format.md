@@ -16,7 +16,7 @@ The file is a 12-byte header, then one block for each weight matrix. There is no
 | 8 | 4 | `uint32` | The number of weight matrices that follow |
 | 12 | | | The first matrix block |
 
-Each matrix block:
+Each matrix block has three fields:
 
 | Offset in the block | Size in bytes | Type | Value |
 |---|---|---|---|
@@ -41,7 +41,7 @@ The matrices are in the order the graph made its `mlp_param` nodes. Each `mlp_de
 1. `W`, with one row for each input number and one column for each unit.
 2. `b`, with 1 row and one column for each unit.
 
-A PyTorch `nn.Linear` stores its weight the other way around, units by inputs. `export` transposes it for you.
+A PyTorch `nn.Linear` stores its weight the other way around, units by inputs. `export` transposes it.
 
 ## Example
 
@@ -56,12 +56,12 @@ The first 32 bytes of [`examples/3ds-embedded/data/xor.bin`](https://github.com/
 |---|---|---|
 | `4d4c 5033` | Magic | `MLP3` |
 | `0100 0000` | Version | 1 |
-| `0400 0000` | Matrix count | 4: `W` and `b` of two dense layers |
+| `0400 0000` | Matrix count | 4, the `W` and `b` of two dense layers |
 | `0200 0000` | Rows of the first `W` | 2 |
 | `0800 0000` | Columns of the first `W` | 8 |
-| `1868 23c0` | First value of the first `W` | A float32 |
+| `1868 23c0` | First value of the first `W` | -2.5532284 |
 
-The whole file is 212 bytes. That is the 12-byte header, 4 shapes of 8 bytes, and 42 floats, for matrices of 2 by 8, 1 by 8, 8 by 2, and 1 by 2.
+The whole file is 212 bytes: the 12-byte header, 4 shapes of 8 bytes, and 42 floats. The floats fill matrices of 2 by 8, 1 by 8, 8 by 2, and 1 by 2.
 
 ## What loading checks
 

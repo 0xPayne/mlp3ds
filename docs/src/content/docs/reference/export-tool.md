@@ -1,15 +1,9 @@
 ---
 title: "export_mlp3.py"
-description: "How to use export_mlp3.py to turn PyTorch or Keras weights into an mlp3ds weight file."
+description: "The functions in export_mlp3.py."
 ---
 
-[`tools/export_mlp3.py`](https://github.com/0xPayne/mlp3ds/blob/main/tools/export_mlp3.py) writes weights trained in Python as an mlp3ds weight file. It needs numpy, and `export` also needs PyTorch. It is a single file, so add its folder to the import path:
-
-```python
-import sys
-sys.path.insert(0, "path/to/mlp3ds/tools")
-from export_mlp3 import export, write_mlp3
-```
+[`tools/export_mlp3.py`](https://github.com/0xPayne/mlp3ds/blob/main/tools/export_mlp3.py) writes weights trained in Python as an mlp3ds weight file. It needs numpy. `export` also needs PyTorch. [Train on a PC](/mlp3ds/technical/train-on-pc/) shows how to import it.
 
 ## `export`
 
@@ -45,19 +39,20 @@ The C code as a string. `export` also prints it.
 | Exception | Message | Cause |
 |---|---|---|
 | `TypeError` | `export takes an nn.Sequential, so the layer order is the run order` | `model` is not an `nn.Sequential`. |
-| `ValueError` | `layer i (...) has no mlp3ds equivalent` | A layer is not in the table above. |
+| `ValueError` | `layer i (...) has no mlp3ds equivalent` | A layer is not in the table above. An empty `nn.Sequential` raises this error too, as layer 0. |
 | `ValueError` | `layer i (...) takes n inputs, but the layer before gives m` | A `Linear` doesn't fit the `Linear` before it. |
 | `ValueError` | `layer i (...): mlp3ds's leaky ReLU has slope 0.01` | A `LeakyReLU` has another slope. |
 | `ValueError` | `layer i (...): mlp3ds's softmax runs over each row, so dim must be 1 or -1` | A `Softmax` runs over another dimension. |
-| `ValueError` | `the model has no Linear layer, so there are no weights to export` | The model has no weights. |
+| `ValueError` | `the model has no Linear layer, so there are no weights to export` | The model has layers, but none of them is a `Linear`. |
 
-In each message, `i` counts the layers from 0, and the parentheses hold PyTorch's description of the layer.
+In each message, `i` counts the layers from 0. The parentheses hold PyTorch's description of the layer.
 
 ### Caveats
 
 - `export` checks every layer before it opens the file. If it raises an error, it writes no file.
-- The printed C reads a graph named `g` and calls the input `x` and the output `out`. Its `mlp_input` takes 1 sample. Change the 1 to run more samples at once.
-- A model trained with `nn.CrossEntropyLoss` ends at its last `Linear`, so the C network gives logits, not probabilities. Add `nn.Softmax(dim=1)` before you export to get probabilities. `mlp_argmax` picks the same class either way.
+- The printed C reads a graph named `g`. It calls the input `x` and the output `out`.
+- The printed `mlp_input` takes 1 sample. Change the 1 to run more samples at once.
+- A model trained with `nn.CrossEntropyLoss` ends at its last `Linear`, so the C network gives logits, not probabilities. To get probabilities, add `nn.Softmax(dim=1)` before you export.
 
 ### Usage
 
@@ -92,7 +87,7 @@ write_mlp3(path, params)
 ### Parameters
 
 - `path`: The weight file to write.
-- `params`: The weight matrices, in the order the C graph makes its `mlp_param` nodes. For each dense layer, that is `W` as inputs by units, then `b` as 1 by units. Each one is converted to little-endian float32.
+- `params`: The weight matrices, in the order of [Matrix order](/mlp3ds/reference/file-format/#matrix-order). `write_mlp3` converts each one to little-endian float32.
 
 ### Returns
 
@@ -102,18 +97,16 @@ write_mlp3(path, params)
 
 - Every matrix must be 2-D. Otherwise it raises `ValueError` with `param i has shape (...); every param must be 2-D`, before it opens the file. Reshape a bias vector to 1 by units.
 - It doesn't check that the shapes fit together or match any graph. `mlp_load` checks them when the C program loads the file.
-- A PyTorch `nn.Linear` stores `W` as units by inputs. Transpose it, or use `export`.
+- For a PyTorch model, use `export` instead.
 - It writes no C. Build the matching network in C yourself.
 
 ### Usage
 
 #### Export a Keras model
 
-For a Keras `Sequential` of `Dense` layers with biases, the default, the weights are already in this order. Every layer with weights must be such a `Dense`. Layers with no weights, such as `Dropout`, add nothing.
+This call writes the weights of a Keras `Sequential` of `Dense` layers. [With Keras](/mlp3ds/technical/train-on-pc/#with-keras) says which models it fits and how to build the matching network.
 
 ```python
 write_mlp3("net.mlp3", [w.reshape(1, -1) if w.ndim == 1 else w
                         for layer in model.layers for w in layer.get_weights()])
 ```
-
-A layer such as `keras.layers.Dense(16, activation="relu")` becomes `mlp_relu(g, mlp_dense(g, x, 16))` in C.

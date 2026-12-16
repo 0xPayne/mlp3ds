@@ -3,7 +3,7 @@ title: "Running a network"
 description: "The functions that run a graph forward and read its values."
 ---
 
-Running a network, also called inference, computes its outputs from the samples you wrote into its inputs. These functions choose how many samples to run, run the network, and read the results.
+Running a network, also called inference, computes its outputs from the samples you wrote into its inputs.
 
 ## `mlp_set_batch`
 
@@ -15,7 +15,6 @@ void mlp_set_batch(mlp_graph *g, int rows);
 
 ### Parameters
 
-- `g`: The graph to change.
 - `rows`: The number of samples to use, counted from the first row.
 
 ### Returns
@@ -27,7 +26,7 @@ Nothing.
 - Each input uses at most the rows it was built with. A larger `rows` uses all of them, and the buffers never grow.
 - `rows` applies to every input at once, labels and targets included. Write that many rows into each.
 - Pass at least 1. `mlp_set_batch` doesn't check, and a loss over 0 rows divides by zero.
-- The setting lasts until the next call. It does nothing on a failed graph.
+- The setting lasts until the next call.
 
 ### Usage
 
@@ -64,7 +63,6 @@ void mlp_forward(mlp_graph *g, int node);
 
 ### Parameters
 
-- `g`: The graph to run.
 - `node`: The node whose values you want, such as a softmax or a loss.
 
 ### Returns
@@ -75,7 +73,7 @@ Nothing. Read the results with `mlp_data`.
 
 - Write the inputs through `mlp_data` first. To run a loss, write its labels or targets too.
 - It computes every node whose id is at most `node`, not only the nodes that `node` reads. If you build the softmax before the loss, `mlp_forward(g, loss)` fills both, and `mlp_forward(g, probs)` skips the loss.
-- An id the graph doesn't have, -1 included, makes it do nothing and records no error. It also does nothing on a failed graph.
+- An id the graph doesn't have, -1 included, makes it do nothing. It records no error.
 
 ### Usage
 
@@ -84,7 +82,7 @@ Nothing. Read the results with `mlp_data`.
 Write the sample, run the network, and read the class it picked.
 
 ```c
-memcpy(mlp_data(g, x), features, sizeof features);
+memcpy(mlp_data(g, x), sample, sizeof sample);
 mlp_forward(g, probs);
 int answer = mlp_argmax(g, probs, 0);
 ```
@@ -99,7 +97,6 @@ float *mlp_data(mlp_graph *g, int node);
 
 ### Parameters
 
-- `g`: The graph that holds the node.
 - `node`: The node to get the values of.
 
 ### Returns
@@ -108,7 +105,7 @@ A pointer to the node's floats, row after row. The value at row `i`, column `j` 
 
 ### Caveats
 
-- The buffer holds the rows the node was built with, times its columns. Writing past that writes past the end of the buffer.
+- The buffer holds the rows the node was built with, times its columns, even after `mlp_set_batch` lowers `mlp_rows`. No function returns the built rows, so keep the number you passed to `mlp_input`.
 - A computed node holds the values from the last `mlp_forward` that reached it, and zeros before the first. Read it after `mlp_forward`.
 - The pointer stays valid until `mlp_free`. Building more nodes, `mlp_set_batch`, and `mlp_load` don't move it, so you can keep it.
 - Writing into an `mlp_param` node changes those weights. The next `mlp_forward` uses the new values.
@@ -145,16 +142,11 @@ int mlp_cols(const mlp_graph *g, int node);
 
 ### Parameters
 
-- `g`: The graph that holds the node.
 - `node`: The node to measure.
 
 ### Returns
 
-`mlp_rows` returns the rows in use, which follow `mlp_set_batch`. `mlp_cols` returns the columns. Both return 0 for an id the graph doesn't have.
-
-### Caveats
-
-- After `mlp_set_batch`, `mlp_rows` reports the rows in use, but the buffer from `mlp_data` keeps the rows the node was built with. No function returns the built rows, so keep the number you passed to `mlp_input`.
+`mlp_rows` returns the rows the node uses now. For an input, and for a node built on one, that number follows `mlp_set_batch`. An `mlp_param` node and a loss keep the rows they were built with. `mlp_cols` returns the columns. Both return 0 for an id the graph doesn't have.
 
 ### Usage
 
@@ -176,7 +168,6 @@ int mlp_argmax(const mlp_graph *g, int node, int row);
 
 ### Parameters
 
-- `g`: The graph that holds the node.
 - `node`: The node to read, usually a softmax or the logits before it.
 - `row`: The sample, counted from 0.
 
@@ -189,7 +180,7 @@ A column from 0 to `mlp_cols(g, node) - 1`. It returns -1 if the graph has no su
 - It reads the node's current values and doesn't run the network. Call `mlp_forward` first.
 - When two columns tie for the largest value, it returns the lower one.
 - The row limit follows `mlp_set_batch`. After `mlp_set_batch(g, 1)`, row 1 returns -1.
-- The softmax and its logits give the same column, because softmax keeps the order of each row.
+- The softmax and its logits give the same column, because softmax keeps the order of each row. If you only need the class, you can skip the softmax.
 
 ### Usage
 

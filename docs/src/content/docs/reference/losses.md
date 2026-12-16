@@ -7,7 +7,7 @@ A loss is one number that says how far the network's outputs are from the right 
 
 ## `mlp_softmax_xent`
 
-Adds a loss for picking a class, the mean cross-entropy of `softmax(logits)` against the labels.
+Adds a loss for a network that picks a class, the mean cross-entropy of `softmax(logits)` against the labels.
 
 ```c
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
@@ -15,17 +15,15 @@ int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 
 ### Parameters
 
-- `g`: The graph to add the loss to.
 - `logits`: The raw scores, one row per sample and one column per class. It is usually the last `mlp_dense`.
-- `labels`: The right answers, the same shape as `logits`, usually an input. Each row is one-hot: 1 in the column of the right class and 0 elsewhere. Any row of probabilities that sums to 1 also works.
+- `labels`: The right answers, the same shape as `logits`, usually an input. Each row is one-hot, with 1 in the column of the right class and 0 elsewhere. Any row of probabilities that sums to 1 also works.
 
 ### Returns
 
-The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss averaged over the samples.
+The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss averaged over the samples.
 
 ### Caveats
 
-- `logits` and `labels` must be nodes in this graph. Otherwise the graph fails with `"invalid node id"`.
 - `labels` must be built with the same rows and columns as `logits`. Otherwise the graph fails with `"softmax_xent: logits and labels differ in shape"`.
 - Pass the logits, not an `mlp_softmax` node. The loss applies softmax itself, so a softmax node gets softmax twice and the loss measures the wrong thing.
 - The average covers the rows in use. After `mlp_set_batch(g, n)`, only the first `n` samples count.
@@ -56,7 +54,7 @@ for (int i = 0; i < 16; i++)
 
 ## `mlp_mse`
 
-Adds a loss for predicting numbers, the mean squared error of `pred` against `target`.
+Adds a loss for a network that gives numbers, the mean squared error of `pred` against `target`.
 
 ```c
 int mlp_mse(mlp_graph *g, int pred, int target);
@@ -64,23 +62,21 @@ int mlp_mse(mlp_graph *g, int pred, int target);
 
 ### Parameters
 
-- `g`: The graph to add the loss to.
 - `pred`: The network's output, usually an `mlp_dense` with no activation after it.
 - `target`: The numbers each sample should give, the same shape as `pred`, usually an input.
 
 ### Returns
 
-The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean of `(pred - target)^2` over every number in the rows in use. This matches PyTorch's `nn.MSELoss`.
+The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean of `(pred - target)^2` over every number in the rows in use. This matches PyTorch's `nn.MSELoss`.
 
 ### Caveats
 
-- `pred` and `target` must be nodes in this graph. Otherwise the graph fails with `"invalid node id"`.
 - `target` must be built with the same rows and columns as `pred`. Otherwise the graph fails with `"mse: pred and target differ in shape"`.
-- The mean divides by rows times columns, not by rows. With 2 outputs for each sample, the loss is half what a sum over each sample's outputs would give.
+- The loss divides the sum of the squares by the rows in use times the columns. A loss that divides by the rows alone is `cols` times larger.
 
 ### Usage
 
-#### Predict where a ball will land
+#### Train a network to find where a ball lands
 
 The paddle example reads 2 floats about the ball and gives 1 number, the height where it lands. See [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c).
 
