@@ -129,10 +129,9 @@ void ui_draw_bottom(C3D_RenderTarget *target, const ui_state *s)
     /* Training after each rally. */
     float by = 172;
     if (s->rallies) {
-        text(x0 + 6, y0 + 4, 0.4f, DIM, 0, "%d rallies learned", s->rallies);
         text(12, by - 18, 0.45f, TEXT, 0, "Learning");
-        text(308, by - 18, 0.45f, DIM, C2D_AlignRight, "step %d of %d   loss %.3f",
-             s->step, s->steps, s->loss);
+        text(308, by - 18, 0.45f, DIM, C2D_AlignRight, "%d rallies   step %d of %d   loss %.4f",
+             s->rallies, s->step, s->steps, s->loss);
     } else {
         text(12, by - 18, 0.45f, DIM, 0, "Learning starts after your first return");
     }
