@@ -58,7 +58,7 @@ The first 1,024 samples are for training. The last 256 are test samples, kept ba
 
 A batch is the samples that one training step uses. The program builds the input with one row per sample in a batch, and the labels with one column per answer:
 
-<Code code={part(rings, 'mlp_graph *g = mlp_new(1)', 11)} lang="c" />
+<Code code={part(rings, 'mlp_graph *g = mlp_new(1)', 12)} lang="c" />
 
 A training step on a batch of 32 costs the same whether you have 1,024 samples or a million. The loss is the mean over the batch, so each step moves the weights to suit all 32 samples, not one.
 

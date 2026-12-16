@@ -44,6 +44,7 @@ int main(void)
     int loss = mlp_softmax_xent(g, logits, y);
     if (mlp_error(g)) {
         printf("%s\n", mlp_error(g));
+        mlp_free(g);
         return 1;
     }
 
