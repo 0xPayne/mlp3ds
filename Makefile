@@ -50,7 +50,7 @@ build/train_mnist: examples/3ds-digits/train_mnist.c $(DIGITS) $(LIB) $(HDR)
 # Functions an inference build must leave out.
 TRAINING_CODE := mlp_backward mlp_sgd mlp_adam mlp_grad matmul_backward \
 	add_bias_backward activation_backward softmax_backward \
-	softmax_xent_backward relu_df leaky_relu_df sigmoid_df tanh_df
+	softmax_xent_backward mse_backward relu_df leaky_relu_df sigmoid_df tanh_df
 
 # The README's example must be examples/xor.c, and it must learn XOR:
 # p is above 0.5 exactly when the two inputs differ.

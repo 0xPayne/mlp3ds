@@ -222,6 +222,49 @@ static void test_grad_mlp(void)
     mlp_free(g);
 }
 
+static void test_mse(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int x = mlp_input(g, 2, 2), b = mlp_param(g, 1, 2), target = mlp_input(g, 2, 2);
+    int pred = mlp_add_bias(g, x, b);
+    int loss = mlp_mse(g, pred, target);
+    const float p[] = { 1, 2, 3, 4 }, t[] = { 1, 0, 4, 1 };
+    memcpy(mlp_data(g, x), p, sizeof p);
+    memcpy(mlp_data(g, target), t, sizeof t);
+    mlp_forward(g, loss);
+    CHECK(fabsf(mlp_data(g, loss)[0] - 3.5f) < 1e-6f);   /* (0+4+1+9)/4 */
+    mlp_set_batch(g, 1);
+    mlp_forward(g, loss);
+    CHECK(fabsf(mlp_data(g, loss)[0] - 2.0f) < 1e-6f);   /* first row: (0+4)/2 */
+    mlp_set_batch(g, 2);
+    randomize(g, b);
+    randomize(g, target);
+    CHECK(grad_error(g, loss, &b, 1) < 1e-2f);
+    CHECK(mlp_mse(g, pred, mlp_input(g, 2, 3)) == -1);
+    mlp_free(g);
+}
+
+/* A network with no output activation learns y = 2x + 1 with mse. */
+static void test_mse_learns_line(void)
+{
+    mlp_graph *g = mlp_new(3);
+    int x = mlp_input(g, 8, 1), y = mlp_input(g, 8, 1);
+    int pred = mlp_dense(g, x, 1);
+    int loss = mlp_mse(g, pred, y);
+    for (int i = 0; i < 8; i++) {
+        mlp_data(g, x)[i] = i / 4.0f - 1.0f;
+        mlp_data(g, y)[i] = 2.0f * mlp_data(g, x)[i] + 1.0f;
+    }
+    for (int step = 0; step < 500; step++) {
+        mlp_forward(g, loss);
+        mlp_backward(g, loss);
+        mlp_adam(g, 0.05f);
+    }
+    mlp_forward(g, loss);
+    CHECK(mlp_data(g, loss)[0] < 1e-4f);
+    mlp_free(g);
+}
+
 static void test_set_batch(void)
 {
     mlp_graph *big = mlp_new(7), *small = mlp_new(7);
@@ -476,6 +519,8 @@ int main(void)
     test_grad_activations();
     test_grad_softmax();
     test_grad_mlp();
+    test_mse();
+    test_mse_learns_line();
     test_set_batch();
     test_learns_xor();
     test_adam_learns_xor();

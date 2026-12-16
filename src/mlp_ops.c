@@ -297,6 +297,44 @@ static void softmax_xent_backward(mlp_graph *g, mlp_node *loss)
     }
 }
 
+/* mse: mean of (pred - target)^2 over every number, like torch.nn.MSELoss. */
+
+int mlp_mse(mlp_graph *g, int pred, int target)
+{
+    if (!check_inputs(g, pred, target))
+        return -1;
+    if (NODE(pred)->cap != NODE(target)->cap
+            || NODE(pred)->cols != NODE(target)->cols)
+        return mlp__fail(g, "mse: pred and target differ in shape");
+    return mlp__push(g, OP_MSE, pred, target, 1, 1);
+}
+
+static void mse_forward(mlp_graph *g, mlp_node *loss)
+{
+    const mlp_node *p = NODE(loss->a), *t = NODE(loss->b);
+    int n = p->rows * p->cols;
+    float total = 0.0f;
+
+    for (int i = 0; i < n; i++) {
+        float d = p->val[i] - t->val[i];
+        total += d * d;
+    }
+    loss->val[0] = total / n;
+}
+
+static void mse_backward(mlp_graph *g, mlp_node *loss)
+{
+    mlp_node *p = NODE(loss->a);
+    const mlp_node *t = NODE(loss->b);
+    int n = p->rows * p->cols;
+    float scale = 2.0f * loss->grad[0] / n;
+
+    if (!p->grad)
+        return;
+    for (int i = 0; i < n; i++)
+        p->grad[i] += scale * (p->val[i] - t->val[i]);
+}
+
 /* dense: x W + b, with W drawn He-uniform and b zero */
 
 int mlp_dense(mlp_graph *g, int x, int units)
@@ -328,4 +366,5 @@ const mlp_op_def mlp__ops[OP_COUNT] = {
     [OP_TANH]         = { 1, activation_forward, TRAINING_ONLY(activation_backward) },
     [OP_SOFTMAX]      = { 1, softmax_forward, TRAINING_ONLY(softmax_backward) },
     [OP_SOFTMAX_XENT] = { 0, softmax_xent_forward, TRAINING_ONLY(softmax_xent_backward) },
+    [OP_MSE]          = { 0, mse_forward, TRAINING_ONLY(mse_backward) },
 };

@@ -25,6 +25,7 @@ typedef enum {
     OP_TANH,
     OP_SOFTMAX,
     OP_SOFTMAX_XENT,
+    OP_MSE,
     OP_COUNT
 } mlp_op;
 

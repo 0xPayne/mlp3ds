@@ -48,6 +48,9 @@ int mlp_softmax(mlp_graph *g, int x);
 /* Mean cross-entropy of softmax(logits) against labels, one row per sample.
  * Each label row is one-hot: 1 for the right class, 0 elsewhere. A 1x1 node. */
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
+/* Mean squared error of pred against target, for predicting numbers rather
+ * than picking a class. Same shape for both. A 1x1 node. */
+int mlp_mse(mlp_graph *g, int pred, int target);
 
 /* What mlp_dense is made of. A param is trained, and starts at zero. */
 int mlp_param(mlp_graph *g, int rows, int cols);
