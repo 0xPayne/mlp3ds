@@ -38,7 +38,7 @@ This is [`examples/xor.c`](examples/xor.c). It builds a network with 2 inputs, 8
 int main(void)
 {
     mlp_graph *g = mlp_new(42);                      /* seed for weight init */
-    int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 features */
+    int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 floats each */
     int y = mlp_input(g, 4, 2);                      /* one-hot labels */
     int hidden = mlp_relu(g, mlp_dense(g, x, 8));
     int logits = mlp_dense(g, hidden, 2);
@@ -61,19 +61,21 @@ int main(void)
     }
 
     mlp_forward(g, probs);
-    for (int i = 0; i < 4; i++)
-        printf("%g xor %g = 1 with p %.3f\n",
-               in[2 * i], in[2 * i + 1], mlp_data(g, probs)[2 * i + 1]);
+    for (int i = 0; i < 4; i++) {
+        int answer = mlp_argmax(g, probs, i);
+        printf("%g xor %g = %d  (probability %.3f)\n", in[2 * i], in[2 * i + 1],
+               answer, mlp_data(g, probs)[2 * i + answer]);
+    }
     mlp_save(g, "xor.mlp3");
     mlp_free(g);
 }
 ```
 
 ```
-0 xor 0 = 1 with p 0.003
-0 xor 1 = 1 with p 1.000
-1 xor 0 = 1 with p 1.000
-1 xor 1 = 1 with p 0.000
+0 xor 0 = 0  (probability 0.997)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
 ```
 
 Each builder, such as `mlp_dense` or `mlp_relu`, adds a step to the network and returns its id as an `int`. You pass that id to later calls. A label is one-hot. It has one float per answer, with 1 for the right answer and 0 for the others. `logits` holds the raw scores, `probs` turns them into probabilities that add up to 1, and `loss` measures how wrong the scores are.
@@ -254,6 +256,8 @@ Each example shows one thing a 3DS program can do with the library:
 | [`examples/3ds-xor`](examples/3ds-xor/main.c) | The smallest 3DS program that trains | through the template |
 | [`examples/3ds-embedded`](examples/3ds-embedded/main.c) | Weights built into the program, with no training code | through the template |
 | [`examples/xor.c`](examples/xor.c) | The example above, on a PC | `make test` |
+| [`examples/run_xor.c`](examples/run_xor.c) | Loads the weights `xor.c` saves and runs them, on a PC | `make test` |
+| [`examples/rings.c`](examples/rings.c) | Trains in batches and checks samples it never trained on, on a PC | `make test` |
 | [`tools/bench-3ds`](tools/bench-3ds/main.c) | The speed and memory table | through the template |
 
 The three apps keep their network code in a file with no 3DS calls, so `make test` runs it on a PC.

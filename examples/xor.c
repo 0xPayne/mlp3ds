@@ -5,7 +5,7 @@
 int main(void)
 {
     mlp_graph *g = mlp_new(42);                      /* seed for weight init */
-    int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 features */
+    int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 floats each */
     int y = mlp_input(g, 4, 2);                      /* one-hot labels */
     int hidden = mlp_relu(g, mlp_dense(g, x, 8));
     int logits = mlp_dense(g, hidden, 2);
@@ -28,9 +28,11 @@ int main(void)
     }
 
     mlp_forward(g, probs);
-    for (int i = 0; i < 4; i++)
-        printf("%g xor %g = 1 with p %.3f\n",
-               in[2 * i], in[2 * i + 1], mlp_data(g, probs)[2 * i + 1]);
+    for (int i = 0; i < 4; i++) {
+        int answer = mlp_argmax(g, probs, i);
+        printf("%g xor %g = %d  (probability %.3f)\n", in[2 * i], in[2 * i + 1],
+               answer, mlp_data(g, probs)[2 * i + answer]);
+    }
     mlp_save(g, "xor.mlp3");
     mlp_free(g);
 }
