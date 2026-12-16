@@ -9,16 +9,18 @@ A network takes a fixed number of floats, such as 60 gyroscope readings or the 7
 mlp3ds needs only the C standard library and `libm`. The whole library is 965 lines in six files. Every speed figure below comes from an Old 3DS, the slowest 3DS.
 
 <p align="center">
-  <img src="media/gesture.gif" width="300" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught">
-  <img src="media/classify.gif" width="300" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them">
+  <img src="media/gesture.gif" height="320" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught">
+  <img src="media/classify.gif" height="320" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them">
+  <img src="media/paddle.gif" height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land">
 </p>
-<p align="center"><em>Two example apps on an Old 3DS. On the left, the console learned Nod, Shake, and Steer from five examples each. It answers "Not one I know" to a motion it was never taught. On the right, it recognizes digits drawn on the touchscreen.</em></p>
+<p align="center"><em>Three example apps on an Old 3DS. The gesture app learned Nod, Shake, and Steer from five examples each. The digit app reads digits drawn on the touchscreen. The paddle app's CPU learns where your shots land, here over 70 rallies sped up 8 times.</em></p>
 
-To try them, download `mlp3ds-gesture.3dsx` for the gesture app, `mlp3ds.3dsx` for the digit app, or `mlp3ds-paddle.3dsx` for the paddle game from the [releases](../../releases). Put the file in `sdmc:/3ds/` and open it from the Homebrew Launcher.
+To try them, download an app from the [releases](../../releases): `mlp3ds-gesture.3dsx`, `mlp3ds-paddle.3dsx`, or `mlp3ds.3dsx` for the digits. Put the file in `sdmc:/3ds/` and open it from the Homebrew Launcher. Each app shows its controls on screen.
 
 ## What you can do with it
 
 - **Learn from the player.** The console trains while your program runs, on a thread below the main loop's priority. [`examples/3ds-gesture`](examples/3ds-gesture) learns three gyroscope gestures from five examples each, and its slowest frame stays at 16.7 ms.
+- **Pick an answer, or predict a number.** `mlp_softmax_xent` trains a network to pick one answer, such as a gesture. `mlp_mse` trains it to give numbers, such as where a ball will land.
 - **Run a network you trained on a PC.** [`tools/export_mlp3.py`](tools/export_mlp3.py) writes a PyTorch or Keras model as a weight file.
 - **Ship the weights inside your `.3dsx`.** Load them from memory with `mlp_load_mem`, with no romfs and no SD card.
 - **Leave out the training code.** A program that only runs a network needs about a quarter of the memory.
@@ -154,6 +156,11 @@ Thread worker = threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false)
 
 Training then runs while the main loop waits for the next frame.
 
+<p align="center">
+  <img src="media/training.gif" width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
+</p>
+<p align="center"><em>The digit app training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times.</em></p>
+
 Build the network twice, as two `mlp_graph` objects. The `train` graph takes a batch, such as 16 samples. The `play` graph takes one sample for the main loop. Every few training steps, copy the weights across:
 
 ```c
@@ -243,61 +250,19 @@ Each example shows one thing a 3DS program can do with the library:
 |---|---|---|
 | [`examples/3ds-gesture`](examples/3ds-gesture) | Learns gestures from the gyroscope while it runs | `make -C examples/3ds-gesture` |
 | [`examples/3ds-digits`](examples/3ds-digits) | Recognizes drawn digits, and learns from your corrections | `make -C examples/3ds-digits` |
-| [`examples/3ds-paddle`](examples/3ds-paddle) | Predicts a number with `mlp_mse`: where your shot will land | `make -C examples/3ds-paddle` |
+| [`examples/3ds-paddle`](examples/3ds-paddle) | Predicts where your shot will land, with `mlp_mse` | `make -C examples/3ds-paddle` |
 | [`examples/3ds-xor`](examples/3ds-xor/main.c) | The smallest 3DS program that trains | through the template |
 | [`examples/3ds-embedded`](examples/3ds-embedded/main.c) | Weights built into the program, with no training code | through the template |
 | [`examples/xor.c`](examples/xor.c) | The example above, on a PC | `make test` |
 | [`tools/bench-3ds`](tools/bench-3ds/main.c) | The speed and memory table | through the template |
 
-### Gestures
+The three apps keep their network code in a file with no 3DS calls, so `make test` runs it on a PC.
 
-Pick a gesture with the D-pad. Hold A, do the gesture, and let go of A. After two examples of each gesture, the console starts training. To test a motion, hold B, do the motion, and let go of B.
+**Gestures.** Training runs on a thread below the main loop's priority. Every 25 steps, the thread copies the weights to the main loop's network with `mlp_copy_params`. The app answers "Not one I know" when a motion is further than 1.0 from every taught example of the gesture the network picked. `make test` checks this on generated gyroscope recordings.
 
-| Button | Action |
-|---|---|
-| D-pad left and right | Pick the gesture to teach |
-| A, held | Record an example of that gesture |
-| B, held | Record a motion and recognize it |
-| START | Quit |
+**Digits.** When you correct a wrong answer, the app takes 10 Adam steps on your drawing mixed with MNIST digits, so it keeps its accuracy on the other digits. It saves the new weights to `sdmc:/3ds/mlp3ds/`. The app is about 55 MB because it bundles MNIST for training on the console. Its shipped weights were trained on a PC with [`train_mnist.c`](examples/3ds-digits/train_mnist.c), which shares the network definition in [`digits.c`](examples/3ds-digits/digits.c).
 
-The app answers "Not one I know" when a motion's distance to every recorded example of the picked gesture is above 1.0. To tell a gesture apart from a similar motion, record a few more examples of that gesture.
-
-The gesture code in [`gesture.c`](examples/3ds-gesture/gesture.c) has no 3DS calls, so it builds on a PC. `make test` trains it on generated gyroscope recordings, and checks that it rejects motions it was never taught.
-
-### Paddle
-
-<p align="center">
-  <img src="media/paddle.gif" width="300" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land">
-</p>
-<p align="center"><em>About 70 rallies on an Old 3DS, sped up 8 times. Each bar is how far off the CPU's guess was, green when it hit the ball back.</em></p>
-
-Hit the ball back. The CPU paddle knows no physics. It asks its network where each of your shots will reach its side, and moves there. When the ball arrives, the real height becomes a new example, and the network takes 400 Adam steps. The field is the same upside down, so each rally also teaches its mirror image. Each step uses 16 of the last 128 examples, picked at random, so a step costs the same however many the CPU remembers. On a PC, `make test` plays the same game and checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 20 to 50 rallies.
-
-| Button | Action |
-|---|---|
-| Circle pad, or D-pad up and down | Move your paddle |
-| Y | Make the CPU forget what it learned |
-| START | Quit |
-
-### Digits
-
-<p align="center">
-  <img src="media/training.gif" width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
-</p>
-<p align="center"><em>Training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times.</em></p>
-
-Draw a digit on the touchscreen. If the app gets it wrong, tap the correct digit key under the canvas. The app then takes 10 Adam steps on your drawing mixed with MNIST digits. The MNIST digits keep the network accurate on the other digits. The app saves the new weights to `sdmc:/3ds/mlp3ds/`.
-
-| Button | Action |
-|---|---|
-| Touchscreen | Draw. Tap a digit key to teach it |
-| B | Clear the canvas |
-| X | Train a new network from scratch, or stop |
-| Y | Go back to the shipped weights |
-| SELECT | Benchmark this console |
-| START | Quit |
-
-`mlp3ds.3dsx` is about 55 MB because it bundles MNIST for training on the console. The PC trainer and the 3DS app share the network definition and the drawing rasterizer in [`digits.c`](examples/3ds-digits/digits.c). The shipped weights were trained on a PC with [`train_mnist.c`](examples/3ds-digits/train_mnist.c), and the app loads them unchanged.
+**Paddle.** The CPU paddle knows no physics. When you hit the ball, it asks its network where the ball will reach its side. When the ball arrives, the real height becomes a new example. The field is the same upside down, so each rally also teaches its mirror image. The network trains in the main loop, four Adam steps a frame. Each step uses 16 random examples of the last 128, so a step costs the same however many the CPU remembers. `make test` checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 20 to 50 rallies.
 
 ## How it works
 
