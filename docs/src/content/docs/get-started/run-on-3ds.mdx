@@ -1,0 +1,135 @@
+---
+title: "Run it on your 3DS"
+description: "Add mlp3ds to the devkitPro 3DS template, then train the XOR network on the console."
+---
+
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components';
+import xor3ds from '@repo/examples/3ds-xor/main.c?raw';
+import { part } from '@docs/excerpt.js';
+
+By the end of this page, your 3DS trains an XOR network and prints the same four answers that `./xor` printed on your PC.
+
+## Step 1: Copy the devkitPro 3DS template
+
+From the `mlp3ds` folder, go up one folder. Make a folder named `xor3ds` next to `mlp3ds`, and copy the [devkitPro 3DS template](https://github.com/devkitPro/3ds-examples/tree/master/templates/application) into it:
+
+```sh
+cd ..
+mkdir xor3ds && cd xor3ds
+curl -fsSL https://codeload.github.com/devkitPro/3ds-examples/tar.gz/refs/heads/master \
+    | tar -xz --strip-components=3 3ds-examples-master/templates/application
+```
+
+The folder now holds the template's `Makefile`, `README.md`, and `source/main.c`.
+
+## Step 2: Add mlp3ds to the project
+
+<Tabs>
+<TabItem label="Copy the source">
+
+This keeps a copy of the library inside your project.
+
+1. Copy the header into `include/` and the library into `source/mlp3ds/`:
+
+   ```sh
+   mkdir -p include source/mlp3ds
+   cp ../mlp3ds/include/mlp3ds.h include/
+   cp ../mlp3ds/src/* source/mlp3ds/
+   ```
+
+   The template Makefile already searches `include/` for headers.
+
+2. Add the new folder to `SOURCES` in the template Makefile:
+
+   ```make
+   SOURCES := source source/mlp3ds
+   ```
+
+The template already links `-lm`. Every library file starts with `mlp_`, so none clashes unless your own file names start with `mlp_`.
+
+</TabItem>
+<TabItem label="Install the library">
+
+This puts one copy of the library in devkitPro, for all your projects.
+
+1. Download `mlp3ds-3ds.tar.gz` from the latest [release](https://github.com/0xPayne/mlp3ds/releases), and unpack it into devkitPro's portlibs:
+
+   ```sh
+   tar -xzf mlp3ds-3ds.tar.gz -C $DEVKITPRO/portlibs/3ds
+   ```
+
+   Or run `make install-3ds` in the `mlp3ds` folder. It builds the library and copies it to the same place.
+
+2. Check that the library is there:
+
+   ```sh
+   ls $DEVKITPRO/portlibs/3ds/lib/libmlp3ds*
+   ```
+
+   You see `libmlp3ds.a` and `libmlp3ds-infer.a`. This page uses `libmlp3ds.a`, the one that can train.
+
+3. Change two lines of the template Makefile:
+
+   ```make
+   LIBS	:= -lmlp3ds -lctru -lm
+   LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
+   ```
+
+</TabItem>
+</Tabs>
+
+## Step 3: Build the XOR program
+
+Replace the template's `source/main.c` with [`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c), then build:
+
+```sh
+cp ../mlp3ds/examples/3ds-xor/main.c source/main.c
+make
+```
+
+The build ends with `xor3ds.3dsx` in the folder. The template names the file after its folder. If you copied the source, `make` also lists `mlp_graph.c`, `mlp_io.c`, `mlp_ops.c`, and `mlp_optim.c` as it compiles them.
+
+## Step 4: Run it on the console
+
+Copy `xor3ds.3dsx` to the `3ds` folder at the root of the SD card, which the 3DS calls `sdmc:/3ds/`. Open the Homebrew Launcher, and pick `xor3ds`. The network trains as soon as the program starts, and the top screen shows this:
+
+```
+mlp3ds 0.5.0 trained XOR in 71 ms:
+
+0 xor 0 = 0  (probability 1.000)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
+
+Press START to quit.
+```
+
+The four answers are the ones `./xor` printed on your PC. The 71 ms was measured on an Old 3DS, and your console may show a different time. Press START to go back to the Homebrew Launcher.
+
+## Step 5: Change the step count
+
+In `source/main.c`, change `500` in the `for` loop to `0`. Run `make`, copy `xor3ds.3dsx` to the SD card again, and open it. The top line now says 0 ms, and every answer is 0, as in [Your first network](/mlp3ds/get-started/first-network/#step-1-run-it-without-training).
+
+## What the 3DS program changes
+
+[`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c) builds and trains the network from `examples/xor.c`, with three changes.
+
+The hidden layer's activation, the function it applies after its matrix, is `mlp_tanh` in place of `mlp_relu`:
+
+<Code code={part(xor3ds, 'mlp_tanh', 1)} lang="c" />
+
+Both activations solve XOR. Because they differ, the first probability reads 1.000 on the console and 0.997 on your PC.
+
+`svcGetSystemTick` times the 500 training steps:
+
+<Code code={part(xor3ds, 'u64 start', 7)} lang="c" />
+
+`main` opens a text console on the top screen, trains the network once, and waits for the START button:
+
+<Code code={part(xor3ds, 'gfxInitDefault', 13)} lang="c" />
+
+You can now build a 3DS program that trains a network on the console.
+
+## Next steps
+
+Load trained weights and run the network without training it in [Running inference](/mlp3ds/get-started/running-inference/).

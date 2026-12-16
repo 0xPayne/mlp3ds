@@ -1,0 +1,163 @@
+---
+title: "Train while your game runs"
+description: "How to train a network on the console while the game keeps 60 frames a second."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import mainC from '@repo/examples/3ds-gesture/main.c?raw';
+import paddleMain from '@repo/examples/3ds-paddle/main.c?raw';
+import { part } from '@docs/excerpt.js';
+
+At the end of this guide, your game trains a network on a thread while the main loop keeps drawing at 60 frames a second. The main loop runs the trained weights as soon as the thread copies them over.
+
+## Choose where training runs
+
+[Speed and memory](/mlp3ds/technical/speed-and-memory/) gives the time of one training step on an Old 3DS for three network sizes.
+
+- If one training step takes 1 ms or more, train on a thread. Follow steps 1 to 3. The gesture app's step takes 4.0 ms of the 16.7 ms frame, so it trains on a thread.
+- If one training step takes less than 1 ms, you can run a few steps in each frame instead. Go to [Train in the main loop instead](#train-in-the-main-loop-instead).
+
+Either way, finish with [Check your slowest frame](#check-your-slowest-frame).
+
+## Step 1: Add the training thread
+
+Build your network twice, with the same layers. Build `train` for 16 samples at a time. Build `infer` for 1 sample. Only the thread uses `train`, and the main loop runs `infer`. `mlp_copy_params` copies the weights from `train` to `infer`. It needs both graphs to have weights of the same shapes in the same order. Their batch sizes can differ.
+
+Then add this code to your game. Change `sample` to hold your own input, and write `train_step` to take one training step on a batch drawn from the samples:
+
+```c
+#include <3ds.h>
+#include <string.h>
+#include "mlp3ds.h"
+
+#define SAMPLES_MAX 64
+#define ROUND_STEPS 300   /* training steps after each new sample */
+
+typedef struct {
+    float in[2];   /* your input floats */
+    int   label;   /* the answer for them */
+} sample;
+
+static mlp_graph *train;   /* 16 samples at a time, used by the thread */
+static mlp_graph *infer;   /* 1 sample, run by the main loop */
+static float train_step(mlp_graph *g, const sample *s, int count);
+
+static struct {
+    LightLock    lock;         /* guards samples, count, and infer */
+    LightEvent   wake;         /* wakes the thread */
+    sample       samples[SAMPLES_MAX];
+    int          count;
+    volatile int generation;   /* goes up with each new sample */
+    volatile int quit;
+} shared;
+
+static sample local[SAMPLES_MAX];   /* the thread trains on this copy */
+
+static void train_thread(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        LightEvent_Wait(&shared.wake);
+        if (shared.quit)
+            break;
+        LightLock_Lock(&shared.lock);
+        int count = shared.count, generation = shared.generation;
+        memcpy(local, shared.samples, count * sizeof local[0]);
+        LightLock_Unlock(&shared.lock);
+
+        for (int step = 1; step <= ROUND_STEPS; step++) {
+            if (shared.quit || shared.generation != generation)
+                break;   /* the new sample's event starts the next round */
+            train_step(train, local, count);
+            if (step % 25 == 0) {
+                LightLock_Lock(&shared.lock);
+                mlp_copy_params(infer, train);
+                LightLock_Unlock(&shared.lock);
+            }
+        }
+    }
+}
+
+/* Call at startup. Returns NULL if the thread did not start. */
+static Thread start_training(void)
+{
+    LightLock_Init(&shared.lock);
+    LightEvent_Init(&shared.wake, RESET_ONESHOT);
+    s32 prio = 0x30;
+    svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+    return threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false);
+}
+
+/* Call when the player adds a sample. */
+static void add_sample(const sample *s)
+{
+    LightLock_Lock(&shared.lock);
+    if (shared.count < SAMPLES_MAX) {
+        shared.samples[shared.count++] = *s;
+        shared.generation++;
+    }
+    LightLock_Unlock(&shared.lock);
+    LightEvent_Signal(&shared.wake);
+}
+
+/* Call at exit, before you free the graphs. */
+static void stop_training(Thread worker)
+{
+    shared.quit = 1;
+    LightEvent_Signal(&shared.wake);
+    threadJoin(worker, U64_MAX);
+    threadFree(worker);
+}
+```
+
+The thread waits in `LightEvent_Wait` until `add_sample` signals the event. It copies the samples into `local` under the lock, then trains on `local`, so it holds the lock only while it copies. Every 25 steps, it copies the weights into `infer` under the same lock. A new sample changes `generation`, and the change ends the round. The event that `add_sample` signaled then starts a round with the new sample in it. `generation` and `quit` are `volatile`, so the thread reads their new values on each step without taking the lock.
+
+On the 3DS, a larger priority number is a lower priority. `prio + 1` puts the thread one step below the main loop, so the thread runs only while the main loop waits for the screen. `prio` starts at `0x30` in case `svcGetThreadPriority` fails.
+
+At startup, after you build both graphs, call `start_training` and keep the `Thread` it returns. If it returns `NULL`, show an error. Otherwise, the game draws as before, because the thread waits for its first sample.
+
+## Step 2: Run the network under the lock
+
+Call `add_sample` each time the player gives you a sample. When the main loop runs `infer`, hold the lock, so a copy never changes the weights in the middle of a run:
+
+```c
+LightLock_Lock(&shared.lock);
+memcpy(mlp_data(infer, x), input, 2 * sizeof(float));
+mlp_forward(infer, probs);
+int answer = mlp_argmax(infer, probs, 0);
+LightLock_Unlock(&shared.lock);
+```
+
+Here `x` and `probs` are the input and the output node of `infer`, and `input` holds the floats of one sample. Until the first copy, `infer` has its starting weights, so its answers are random. The thread makes its first copy after 25 training steps, and from then on the answers come from trained weights.
+
+## Step 3: Stop the thread at exit
+
+Before you free the graphs, call `stop_training(worker)`. It sets `quit`, wakes the thread so it sees the flag, and waits for it to end. The thread checks `quit` before each training step, so the game exits within one step, even in the middle of a round. Then free both graphs with `mlp_free`.
+
+## See the full version in the gesture app
+
+[`examples/3ds-gesture/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/main.c) uses this same thread and adds three things:
+
+- A `trained` flag, so the main loop runs `infer` only after the first copy.
+- The step count and the loss, which the thread writes under the lock and the app draws on screen.
+- A check that each gesture has 2 samples before the thread trains.
+
+## Train in the main loop instead
+
+A small network can train in the main loop, with no thread and no lock. The [paddle app](/mlp3ds/technical/examples/paddle/) sets `steps_left` to 400 after each rally. Then it runs 4 training steps in each frame until they are done:
+
+<Code code={part(paddleMain, 'for (int i = 0; i < STEPS_PER_FRAME', 2)} lang="c" title="examples/3ds-paddle/main.c" />
+
+## Check your slowest frame
+
+Time each frame, and keep the slowest of the last 60. Before the loop, set `last` to `svcGetSystemTick()`, and set `frame` and `slowest` to 0. After `C3D_FrameEnd`, both apps run this code:
+
+<Code code={part(mainC, 'u64 now = svcGetSystemTick();', 9)} lang="c" title="examples/3ds-gesture/main.c" />
+
+Both apps draw `ui.slowest_ms` on the bottom screen. In your game, draw it or print it. Run the game on an Old 3DS while it trains. If the number stays at 16.7, no frame was late. The gesture app's number stays at 16.7 while it trains. If your number goes above 16.7, train fewer steps in each frame, or move training to a thread.
+
+Your game can now train a network between frames and run the trained weights in its main loop.
+
+## Next steps
+
+[Keep what the player taught](/mlp3ds/technical/save-progress/) saves those weights so they are still there the next time the game starts.

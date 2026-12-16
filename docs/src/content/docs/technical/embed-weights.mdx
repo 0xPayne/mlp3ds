@@ -1,0 +1,57 @@
+---
+title: "Build the weights into your program"
+description: "How to ship trained weights inside your program so the app needs no weight file."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import embedded from '@repo/examples/3ds-embedded/main.c?raw';
+import { part } from '@docs/excerpt.js';
+
+At the end of this guide, your `.3dsx` carries its trained weights inside it. The program loads them from memory with `mlp_load_mem`, with no romfs and no SD card.
+
+## Step 1: Put the weight file in `data/`
+
+Take a weight file that `mlp_save`, `export`, or `write_mlp3` wrote, as in [Train on a PC](/mlp3ds/technical/train-on-pc/).
+
+1. Rename the file to end in `.bin`.
+2. Put it in the `data/` folder of your devkitPro template project, such as `data/net.bin`.
+
+The template turns each `data/NAME.bin` into two names, declared in `NAME_bin.h`:
+
+- `NAME_bin`, the bytes of the file
+- `NAME_bin_size`, the number of bytes
+
+[`examples/3ds-embedded`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-embedded) has `data/xor.bin`, the file [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) saves after it trains on a PC. Its names are `xor_bin` and `xor_bin_size`.
+
+## Step 2: Include the header and load the weights
+
+Include the header the template made, next to `mlp3ds.h`:
+
+<Code code={part(embedded, '#include "mlp3ds.h"', 2)} lang="c" title="examples/3ds-embedded/main.c" />
+
+Build the same network that saved the weights, as [Running inference](/mlp3ds/get-started/running-inference/) shows. Then pass the bytes and their size to `mlp_load_mem`. It returns 0 on success. The example builds the network that `examples/xor.c` trained, without the label input and the loss:
+
+<Code code={part(embedded, 'mlp_graph *g = mlp_new(1);', 8)} lang="c" title="examples/3ds-embedded/main.c" />
+
+`mlp_load_mem` needs exactly the bytes that `mlp_save_size` gives for this graph. A whole weight file has exactly that many bytes. The bytes can sit at any alignment.
+
+If the bytes don't match the network, `mlp_load_mem` returns -1 and changes no weight. The example then prints `could not load the weights`. A file one byte short fails this way. So does a network with 16 hidden units where the file has 8.
+
+When the load works, the example prints the library version and each XOR answer with its probability:
+
+```
+mlp3ds 0.5.0, weights built into the program:
+
+0 xor 0 = 0  (probability 0.997)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
+
+Press START to quit.
+```
+
+Your program now ships with its weights and loads them in one call.
+
+## Next steps
+
+[Leave out the training code](/mlp3ds/technical/inference-only/) cuts the memory of a program that only runs its network. `examples/3ds-embedded` builds that way.

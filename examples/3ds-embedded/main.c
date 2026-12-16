@@ -1,6 +1,6 @@
 /*
  * Runs a network whose weights are built into the program. data/xor.bin is
- * the file examples/xor.c saves after learning XOR on a PC. The devkitPro
+ * the file examples/xor.c saves after it trains on XOR on a PC. The devkitPro
  * template turns each data/NAME.bin into NAME_bin and NAME_bin_size, declared
  * in NAME_bin.h, so the weights need no romfs and no file access.
  */
@@ -27,9 +27,11 @@ static void run_xor(void)
     memcpy(mlp_data(g, x), in, sizeof in);
     mlp_forward(g, probs);
     printf("mlp3ds %s, weights built into the program:\n\n", MLP3DS_VERSION);
-    for (int i = 0; i < 4; i++)
-        printf("  %g xor %g = 1 with p %.3f\n",
-               in[2 * i], in[2 * i + 1], mlp_data(g, probs)[2 * i + 1]);
+    for (int i = 0; i < 4; i++) {
+        int answer = mlp_argmax(g, probs, i);
+        printf("%g xor %g = %d  (probability %.3f)\n", in[2 * i], in[2 * i + 1],
+               answer, mlp_data(g, probs)[2 * i + answer]);
+    }
     mlp_free(g);
 }
 

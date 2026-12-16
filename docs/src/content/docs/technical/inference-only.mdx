@@ -1,0 +1,53 @@
+---
+title: "Leave out the training code"
+description: "How to build mlp3ds without training to save code size and memory."
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+At the end of this guide, a program that only runs a network builds mlp3ds without its training code. Each graph then keeps no gradients and no optimizer state, so it takes less memory.
+
+**Use this build only for a program that never calls `mlp_backward`, `mlp_adam`, `mlp_sgd`, or `mlp_grad`.** The build leaves those four functions out, so a call to one of them fails to build. Every other function still works, so you can build, run, save, and load a network.
+
+## Step 1: Build without training
+
+Follow the tab that matches how you added mlp3ds in [Run it on your 3DS](/mlp3ds/get-started/run-on-3ds/).
+
+<Tabs>
+<TabItem label="Copy the source">
+
+Add this line under the other `CFLAGS` lines of the template Makefile:
+
+```make
+CFLAGS	+=	-DMLP3DS_NO_TRAINING
+```
+
+</TabItem>
+<TabItem label="Install the library">
+
+1. Add this line under the other `CFLAGS` lines of the template Makefile:
+
+   ```make
+   CFLAGS	+=	-DMLP3DS_NO_TRAINING
+   ```
+
+2. In the `LIBS` line, change `-lmlp3ds` to `-lmlp3ds-infer`:
+
+   ```make
+   LIBS	:= -lmlp3ds-infer -lctru -lm
+   ```
+
+</TabItem>
+</Tabs>
+
+## Step 2: Check the memory drop
+
+Print `mlp_bytes(g)` after you build the network. In the build without training, the number drops. A one-sample digit network drops from 1,597 KB to 403 KB. [Speed and memory](/mlp3ds/technical/speed-and-memory/#why-training-needs-more-memory) explains the saving and gives it for other sizes.
+
+To check that the training functions are gone, add a call to `mlp_adam` and build. GCC 14 and later stop with an error, because `mlp3ds.h` no longer declares `mlp_adam`. Older versions of GCC only warn, and the build then fails at the link, because the library has no `mlp_adam`.
+
+Your program now runs its network in less memory, such as 403 KB instead of 1,597 KB for the digit network.
+
+## Next steps
+
+[Measure your network](/mlp3ds/technical/measure/) shows how to measure what your own network costs.

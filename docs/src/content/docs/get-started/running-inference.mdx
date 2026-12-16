@@ -1,0 +1,90 @@
+---
+title: "Running inference"
+description: "Load trained weights into a network, give it an input, and read its answer."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import runXor from '@repo/examples/run_xor.c?raw';
+
+On this page, you load the weights that `./xor` saved to `xor.mlp3` in [Installation](/mlp3ds/get-started/installation/), and run the network without training it. Running a trained network is [inference](/mlp3ds/get-started/#a-neural-network-is-a-function-you-train).
+
+## Step 1: Run the example
+
+The program is [`examples/run_xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/run_xor.c):
+
+<Code code={runXor} lang="c" title="examples/run_xor.c" />
+
+From the mlp3ds folder, where `xor.mlp3` is, compile and run it:
+
+```sh
+cc -std=c99 -Iinclude examples/run_xor.c src/*.c -lm -o run_xor
+./run_xor
+```
+
+You see this:
+
+```
+0 xor 0 = 0  (probabilities 0.997 0.003)
+0 xor 1 = 1  (probabilities 0.000 1.000)
+1 xor 0 = 1  (probabilities 0.000 1.000)
+1 xor 1 = 0  (probabilities 1.000 0.000)
+```
+
+Each line shows the answer the network picked, then the probability of 0 and the probability of 1. They match what `./xor` printed, because these are the same weights. If you see `could not load xor.mlp3`, run `./xor` in the same folder first.
+
+The program builds the network from `examples/xor.c` again, with the same calls, in the same order, with the same sizes. Then `mlp_load` replaces every starting weight with a weight from the file, and returns 0 on success. The program leaves out the labels and the loss, because they have no weights and inference doesn't use them. Its input has 1 row in place of 4. The weight file doesn't store the number of samples, so a game can build a network that runs one sample each frame.
+
+## Step 2: Load into a bigger hidden layer
+
+Copy the program:
+
+```sh
+cp examples/run_xor.c my_run_xor.c
+```
+
+In `my_run_xor.c`, change `mlp_dense(g, x, 8)` to `mlp_dense(g, x, 16)`. Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude my_run_xor.c src/*.c -lm -o my_run_xor && ./my_run_xor
+```
+
+You see this:
+
+```
+could not load xor.mlp3
+```
+
+A weight file holds the weights and the shape of each one. The first layer now needs a matrix of 2 by 16 weights, and the file has 2 by 8. `mlp_load` checks each shape, returns -1 when one doesn't match, and leaves the network unchanged.
+
+Change `16` back to `8`.
+
+## Step 3: Load into a network with mlp_tanh
+
+In `my_run_xor.c`, change `mlp_relu` to `mlp_tanh`. Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude my_run_xor.c src/*.c -lm -o my_run_xor && ./my_run_xor
+```
+
+You see this:
+
+```
+0 xor 0 = 0  (probabilities 0.974 0.026)
+0 xor 1 = 0  (probabilities 0.999 0.001)
+1 xor 0 = 0  (probabilities 0.993 0.007)
+1 xor 1 = 0  (probabilities 1.000 0.000)
+```
+
+The load succeeds, and two answers are wrong. `mlp_relu` and `mlp_tanh` are activations, the function a layer applies after its matrix. Neither has weights, so every shape still matches. **A load can't catch a different activation.** Build the network with the same calls as the program that saved the weights.
+
+## On a 3DS
+
+You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. `mlp_forward` never allocates memory.
+
+On the console, [build the weights into your program](/mlp3ds/technical/embed-weights/), or [load them from the app's romfs](/mlp3ds/technical/train-on-pc/#in-the-apps-romfs). A program that only runs a network can build mlp3ds with `-DMLP3DS_NO_TRAINING` to [leave out the training code](/mlp3ds/technical/inference-only/).
+
+You can now load trained weights into a network, run it, and tell when the network doesn't match the weights.
+
+## Next steps
+
+[Training a network](/mlp3ds/get-started/training/) trains a network on data of your own and saves its weights.

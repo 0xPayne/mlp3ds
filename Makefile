@@ -12,7 +12,7 @@ PADDLE  := examples/3ds-paddle/paddle.c examples/3ds-paddle/paddle.h
 
 .PHONY: all test test-export lib-3ds install-3ds dist-3ds size-3ds release-3ds clean
 
-all: build/test build/test_infer build/test_gesture build/test_paddle build/test_digits build/train_mnist build/xor build/test_cxx
+all: build/test build/test_infer build/test_gesture build/test_paddle build/test_digits build/train_mnist build/xor build/run_xor build/rings build/test_cxx
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
@@ -38,6 +38,14 @@ build/xor: examples/xor.c $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) examples/xor.c $(LIB) -o $@ -lm
 
+build/run_xor: examples/run_xor.c $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) examples/run_xor.c $(LIB) -o $@ -lm
+
+build/rings: examples/rings.c $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) examples/rings.c $(LIB) -o $@ -lm
+
 # The library compiled as C, linked into a C++ program.
 build/test_cxx: tests/test_cxx.cpp $(LIB) $(HDR)
 	@mkdir -p build/c
@@ -57,8 +65,9 @@ TRAINING_CODE := mlp_backward mlp_sgd mlp_adam mlp_grad matmul_backward \
 	add_bias_backward activation_backward softmax_backward \
 	softmax_xent_backward mse_backward relu_df leaky_relu_df sigmoid_df tanh_df
 
-# The README's example must be examples/xor.c, and it must learn XOR:
-# p is above 0.5 exactly when the two inputs differ.
+# The README's example must be examples/xor.c, and it must learn XOR: the
+# answer is 1 exactly when the two inputs differ. examples/run_xor.c loads the
+# weights it saves and must give the same answers.
 test: all
 	./build/test
 	./build/test_infer
@@ -69,8 +78,10 @@ test: all
 	./build/test_digits
 	awk '/^## Example/{f=1} f && /^```c$$/{c=1; next} c && /^```$$/{exit} c' README.md \
 		| diff - examples/xor.c
-	cd build && ./xor | tee xor.out
-	awk '{ if (($$1 != $$3) != ($$NF > 0.5)) bad = 1 } END { exit bad }' build/xor.out
+	cd build && ./xor | tee xor.out && ./run_xor | tee run_xor.out
+	awk '{ if (($$1 != $$3) != $$5) bad = 1 } END { exit bad || NR != 8 }' build/xor.out build/run_xor.out
+	cd build && ./rings | tee rings.out
+	awk '/test samples right/ { ok = $$1 >= 240 } END { exit !ok }' build/rings.out
 
 # Needs Python with numpy, torch and keras.
 PYTHON  ?= python3

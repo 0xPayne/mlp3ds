@@ -1,0 +1,62 @@
+---
+title: mlp3ds
+description: "A C99 library that builds, trains, and runs neural networks inside Nintendo 3DS homebrew."
+template: splash
+hero:
+  title: mlp3ds
+  tagline: Neural networks for Nintendo 3DS homebrew
+  actions:
+    - text: Get started
+      link: /mlp3ds/get-started/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/0xPayne/mlp3ds
+      icon: external
+      variant: minimal
+---
+
+import { Code, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import xor from '@repo/examples/xor.c?raw';
+import { part } from '@docs/excerpt.js';
+import gesture from '@repo/media/gesture.gif';
+import classify from '@repo/media/classify.gif';
+import paddle from '@repo/media/paddle.gif';
+
+<div class="not-content" style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center;">
+	<img src={gesture.src} height="320" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught" />
+	<img src={classify.src} height="320" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them" />
+	<img src={paddle.src} height="320" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU's network trains on where the shots land" />
+</div>
+
+mlp3ds is a C99 library that builds, trains, and runs neural networks inside any 3DS program. The three apps above are examples built with it. One trains on gestures from the gyroscope, one reads digits drawn on the touchscreen, and one is a paddle game whose network trains on where your shots land.
+
+## A network in seven lines of C
+
+These lines from [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) build a network that computes XOR, the exclusive or of two bits. The last line adds the loss, one number that says how far the network's answers are from the right ones:
+
+<Code code={part(xor, 'mlp_new(42)', 7)} lang="c" title="examples/xor.c" />
+
+Later in the same file, the program writes the four samples into `x` and their right answers into `y`. Then it runs 500 training steps:
+
+<Code code={part(xor, 'const float in[]', 10)} lang="c" title="examples/xor.c" />
+
+After training, the program prints the network's answer for each of the four inputs. All four are right:
+
+```
+0 xor 0 = 0  (probability 0.997)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
+```
+
+## What it does on a 3DS
+
+- It trains on the console, from samples the player gives, while your game runs. The gesture app trains on three gestures from five samples of each, and its slowest frame stays at 16.7 ms.
+- It loads weights that PyTorch or Keras trained on a PC.
+- On an Old 3DS, a network the size of the gesture app's runs one sample in 0.082 ms, half a percent of a frame.
+- It needs only the C standard library and `libm`. The whole library is 965 lines in six files.
+
+<CardGrid>
+	<LinkCard title="Installation" href="/mlp3ds/get-started/installation/" description="Download mlp3ds and run your first network on your PC." />
+	<LinkCard title="API reference" href="/mlp3ds/reference/" description="Every function in mlp3ds.h." />
+</CardGrid>
