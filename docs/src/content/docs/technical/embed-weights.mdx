@@ -11,7 +11,10 @@ At the end of this guide, your `.3dsx` carries its trained weights inside it. Th
 
 ## Step 1: Put the weight file in `data/`
 
-Take a weight file that `mlp_save` or `export` wrote, as in [Train on a PC](/mlp3ds/technical/train-on-pc/). Rename it to end in `.bin`, and put it in the `data/` folder of your devkitPro template project, such as `data/net.bin`.
+Take a weight file that `mlp_save`, `export`, or `write_mlp3` wrote, as in [Train on a PC](/mlp3ds/technical/train-on-pc/).
+
+1. Rename the file to end in `.bin`.
+2. Put it in the `data/` folder of your devkitPro template project, such as `data/net.bin`.
 
 The template turns each `data/NAME.bin` into two names, declared in `NAME_bin.h`:
 
@@ -26,13 +29,22 @@ Include the header the template made, next to `mlp3ds.h`:
 
 <Code code={part(embedded, '#include "mlp3ds.h"', 2)} lang="c" title="examples/3ds-embedded/main.c" />
 
-Build the same network that saved the weights, as [Running inference](/mlp3ds/get-started/running-inference/) shows. Then pass the bytes and their size to `mlp_load_mem`:
+Build the same network that saved the weights, as [Running inference](/mlp3ds/get-started/running-inference/) shows. Then pass the bytes and their size to `mlp_load_mem`. It returns 0 on success:
 
-```c
-int failed = mlp_load_mem(g, xor_bin, xor_bin_size);   /* 0 on success, -1 on failure */
+<Code code={part(embedded, 'if (mlp_error(g) || mlp_load_mem(', 5)} lang="c" title="examples/3ds-embedded/main.c" />
+
+`mlp_load_mem` needs exactly the bytes that `mlp_save_size` gives for this graph. A whole weight file has exactly that many bytes. The bytes can sit at any alignment.
+
+If the bytes don't match the network, `mlp_load_mem` returns -1 and changes no weight. The example then prints `could not load the weights`. A file one byte short fails this way. So does a network with 16 hidden units where the file has 8.
+
+When the load works, the example prints each XOR answer with its probability:
+
 ```
-
-`mlp_load_mem` needs exactly the bytes that `mlp_save_size` gives for this graph, which a whole weight file has. The bytes can sit at any alignment.
+0 xor 0 = 0  (probability 0.997)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 0  (probability 1.000)
+```
 
 Your program now ships with its weights and loads them in one call.
 

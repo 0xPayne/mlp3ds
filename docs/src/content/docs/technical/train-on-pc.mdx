@@ -4,12 +4,11 @@ description: "How to train a network on a PC, with mlp3ds or PyTorch or Keras, a
 ---
 
 import { Code } from '@astrojs/starlight/components';
-import xorC from '@repo/examples/xor.c?raw';
 import digitsC from '@repo/examples/3ds-digits/digits.c?raw';
 import exporter from '@repo/tools/export_mlp3.py?raw';
 import { part, excerpt } from '@docs/excerpt.js';
 
-At the end of this guide, a network you trained on a PC runs on the 3DS. The PC writes the weights to a weight file, and the 3DS program builds the same network and loads them.
+At the end of this guide, a network you trained on a PC runs on the 3DS. The PC writes the weights to a weight file. The 3DS program builds the same network and loads them.
 
 ## Step 1: Train the network and write a weight file
 
@@ -17,11 +16,18 @@ Pick the library you train with.
 
 ### With mlp3ds
 
-On a PC, compile `src/*.c` with your program and pass `-Iinclude`. [Train as you would on the console](/mlp3ds/get-started/training/), then write the weights with `mlp_save`. [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) saves this way:
+Write your training program as [Training a network](/mlp3ds/get-started/training/) shows. After the last training step, call `mlp_save(g, "net.mlp3")`. It returns 0 when it wrote the file, and -1 when it could not.
 
-<Code code={part(xorC, 'mlp_save(g, "xor.mlp3");', 1)} lang="c" title="examples/xor.c" />
+Save the program as `train.c` in your clone of mlp3ds. Build it with the library's source and run it:
 
-Put the code that builds the network in a file with no 3DS calls, and use that file in both programs. The digit app builds its network with `digits_build` in [`digits.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/digits.c). The PC trainer [`train_mnist.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/train_mnist.c) and the 3DS app both call it:
+```sh
+cc -std=c99 -O2 -Iinclude train.c src/*.c -lm -o train
+./train
+```
+
+`-O2` turns on the optimization that the repository's Makefile uses.
+
+Put the code that builds the network in a file with no 3DS calls. Use that file in the PC program and in the 3DS program. The digit app builds its network with `digits_build` in [`digits.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/digits.c). The PC trainer [`train_mnist.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/train_mnist.c) and the 3DS app both call it:
 
 <Code code={excerpt(digitsC, 'digits_net digits_build(')} lang="c" title="examples/3ds-digits/digits.c" />
 
@@ -40,7 +46,7 @@ model = nn.Sequential(nn.Linear(784, 128), nn.ReLU(), nn.Linear(128, 10))
 export(model, "net.mlp3")
 ```
 
-`export` writes `net.mlp3` and prints the C that builds the same network. Keep it for step 2:
+`export` writes `net.mlp3` and prints the C that builds the same network. Keep the C for step 2:
 
 ```c
 int x = mlp_input(g, 1, 784);
@@ -48,9 +54,15 @@ int h1 = mlp_relu(g, mlp_dense(g, x, 128));
 int out = mlp_dense(g, h1, 10);
 ```
 
-`export` handles `Linear`, `ReLU`, `LeakyReLU`, `Sigmoid`, `Tanh`, and `Softmax`, and skips `Dropout`, `Identity`, and `Flatten`. Any other layer stops it with an error that names the layer. [export_mlp3.py](/mlp3ds/reference/export-tool/) lists the rule for each layer.
+`export` handles these layers:
 
-A model trained with `nn.CrossEntropyLoss` ends at its last `Linear`, so the C network gives scores, not probabilities. `mlp_argmax` picks the same answer either way. For probabilities, add `nn.Softmax(dim=1)` to the end of the model before you export it.
+- `Linear`, `ReLU`, `Sigmoid`, and `Tanh`.
+- `LeakyReLU` with a slope of 0.01 only, PyTorch's default.
+- `Softmax` with `dim` set to 1 or -1 only.
+
+It skips `Dropout`, `Identity`, and `Flatten`. Any other layer, slope, or `dim` stops it with an error that names the layer. [export_mlp3.py](/mlp3ds/reference/export-tool/) lists the rule for each layer.
+
+A model trained with `nn.CrossEntropyLoss` ends at its last `Linear`, so the C network gives logits, not probabilities. `mlp_argmax` picks the same answer either way. For probabilities, add `nn.Softmax(dim=1)` to the end of the model before you export it.
 
 ### With Keras
 
@@ -60,19 +72,71 @@ Import `write_mlp3` from the same file:
 from export_mlp3 import write_mlp3
 ```
 
-Then pass it the weights. This call works for a Keras `Sequential` of `Dense` layers with biases, which is the Keras default:
+Then pass it the weights. This call works for a Keras `Sequential` of `Dense` layers with biases. Keras gives `Dense` layers biases by default:
 
 <Code code={part(exporter, 'write_mlp3("net.mlp3"', 2)} lang="python" title="tools/export_mlp3.py" />
 
-`write_mlp3` prints no C, so you write the network by hand in step 2. A load can't catch a wrong activation, because it checks only the shape of each weight. Write one `mlp_dense` for each `Dense` layer, with the same number of units, then the same activation that layer uses.
+`write_mlp3` prints no C, so you write the network by hand in step 2. Write one `mlp_dense` for each `Dense` layer, with the same number of units. Follow it with the activation that layer uses, because [a load can't catch a wrong activation](/mlp3ds/reference/saving/).
 
 ## Step 2: Build the same network on the 3DS
 
-**The weight file holds only the weights, so the 3DS program must build the same layers in the same order.** Paste the C that `export` printed after `mlp_new`, or call your shared build function. Change the `1` in `mlp_input` to the number of samples you want to run at once.
+**The weight file holds only the weights, so the 3DS program must build the same layers in the same order.** After `mlp_new`, paste the C that `export` printed, or call your shared build function. Change the `1` in `mlp_input` to the number of samples you want to run at once.
 
 A program that only runs the network can leave out the label input and the loss, as [Running inference](/mlp3ds/get-started/running-inference/) explains.
 
-## Step 3: Load the weights
+## Step 3: Check the outputs on the PC
+
+Run one sample through the C network on the PC, and compare its outputs with the trained network's. This program loads `net.mlp3` into the network from step 2 and runs a sample with every input at 0.5:
+
+```c
+#include <stdio.h>
+#include "mlp3ds.h"
+
+int main(void)
+{
+    mlp_graph *g = mlp_new(1);
+    /* the C that export printed, or your own build function */
+    int x = mlp_input(g, 1, 784);
+    int h1 = mlp_relu(g, mlp_dense(g, x, 128));
+    int out = mlp_dense(g, h1, 10);
+    if (mlp_error(g) || mlp_load(g, "net.mlp3") != 0) {
+        printf("could not load net.mlp3\n");
+        return 1;
+    }
+
+    /* one sample with every input at 0.5 */
+    float *in = mlp_data(g, x);
+    for (int i = 0; i < mlp_cols(g, x); i++)
+        in[i] = 0.5f;
+    mlp_forward(g, out);
+    for (int i = 0; i < mlp_cols(g, out); i++)
+        printf("%.5f ", mlp_data(g, out)[i]);
+    printf("\n");
+    mlp_free(g);
+    return 0;
+}
+```
+
+Save it as `check.c` in your clone of mlp3ds, next to `net.mlp3`. Build and run it:
+
+```sh
+cc -std=c99 -Iinclude check.c src/*.c -lm -o check
+./check
+```
+
+Then run the same sample in Python. For PyTorch, call `model.eval()` first, so `Dropout` does nothing:
+
+```python
+import torch
+model.eval()
+print(model(torch.full((1, 784), 0.5)).tolist())
+```
+
+For Keras, print `model.predict(np.full((1, 784), 0.5))`, with numpy imported as `np`. For a network you trained with mlp3ds, add the lines that fill the input and print the outputs to your trainer, after `mlp_save`.
+
+The two lists match to the 5 decimals the C program prints. A wrong activation shows up here, even though the file loads. In a test with an untrained PyTorch network of this shape, the C program printed `0.16443 -0.09556 0.04043` first, the same as PyTorch. With `mlp_tanh` in place of `mlp_relu`, it printed `0.13914 -0.12264 0.24713`. If your lists differ, compare each layer and activation with the trained network.
+
+## Step 4: Load the weights on the 3DS
 
 Choose where the weight file lives on the 3DS.
 
@@ -83,14 +147,22 @@ Follow [Build the weights into your program](/mlp3ds/technical/embed-weights/). 
 ### In the app's romfs
 
 1. Put the weight file in a folder named `romfs`, next to the Makefile of your devkitPro template project.
-2. In the Makefile, remove the `#` at the start of the `#ROMFS` line. The build then packs the folder into the `.3dsx`, as `--romfs=romfs` does in the digit app's [Makefile](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/Makefile).
+2. In the template's Makefile, find the line `#ROMFS		:=	romfs`. Remove the `#`, so the line reads:
+
+   ```make
+   ROMFS		:=	romfs
+   ```
+
+   The build then packs the folder into the `.3dsx`.
 3. Call `romfsInit()` at startup.
 4. After you build the network, call `mlp_load(g, "romfs:/net.mlp3")`. [`mlp_load`](/mlp3ds/reference/saving/#mlp_load) lists what it returns and checks.
 
 The digit app loads `romfs:/digits.mlp3` this way.
 
+To check the load, run the sample from step 3 on the console, and print the outputs with `printf`. Compare them with the numbers the PC printed. The same numbers mean the 3DS runs the network you trained.
+
 You can now train a network on a PC and run it on the 3DS.
 
 ## Next steps
 
-[Build the weights into your program](/mlp3ds/technical/embed-weights/) ships the weight file inside the `.3dsx`.
+[Leave out the training code](/mlp3ds/technical/inference-only/) makes a program that only runs a network smaller.

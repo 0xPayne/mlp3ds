@@ -7,15 +7,11 @@ import { Code } from '@astrojs/starlight/components';
 import digitsMain from '@repo/examples/3ds-digits/main.c?raw';
 import { part, excerpt } from '@docs/excerpt.js';
 
-At the end of this guide, the weights a player trained are still there the next time your game starts. You save them after training, and load them after you build the network.
+At the end of this guide, the weights a player trained are still there the next time your game starts. You save them to the SD card after training, and load them after you build the network.
 
-## Step 1: Save the weights
+This guide doesn't cover the console's save data. For save data, [`mlp_save_mem`](/mlp3ds/reference/saving/#mlp_save_mem) writes the weights into a buffer of your own.
 
-If a training thread owns the training graph, save the main loop's graph, and hold the lock while you save. [Train while your game runs](/mlp3ds/technical/train-while-running/) sets up that lock.
-
-Pick where the weights go.
-
-### To a file on the SD card
+## Step 1: Save the weights to the SD card
 
 `mlp_save` doesn't create folders, so create each one first. The digit app keeps its paths in three defines:
 
@@ -25,43 +21,31 @@ It saves with `save_weights`, where `a.g` is the app's graph and `say` shows a m
 
 <Code code={excerpt(digitsMain, 'static void save_weights(')} lang="c" title="examples/3ds-digits/main.c" />
 
-`mkdir` comes from `<sys/stat.h>`. `mlp_save` returns 0 on success and -1 on failure. The digit app calls `save_weights` after each correction the player teaches it, and when training stops.
+`mkdir` comes from `<sys/stat.h>`. `mlp_save` returns 0 on success and -1 on failure.
 
-### Into your save data
+The digit app calls `save_weights` after each correction the player teaches it. It also calls it when training stops, and at exit while training runs.
 
-Ask `mlp_save_size` for the number of bytes, then write the weights into a buffer of that size:
+After a save, the file is on the SD card at `sdmc:/3ds/mlp3ds/digits.mlp3`. Its size is `mlp_save_size(g)` bytes, 407,124 for the digit network.
 
-```c
-size_t size = mlp_save_size(g);
-void *buf = malloc(size);
-if (buf && mlp_save_mem(g, buf, size) == 0) {
-    /* store the size bytes at buf in your save data */
-}
-free(buf);
-```
-
-The size depends only on the shapes of the weights, so a save slot can reserve the same room every time. `mlp_save_size` returns 0 for a graph that failed to build.
+If a training thread owns the training graph, save the main loop's graph instead. Hold the lock while you save. [Train while your game runs](/mlp3ds/technical/train-while-running/) sets up that lock.
 
 ## Step 2: Load the weights at startup
 
-Build the network, then load the player's weights. A failed load returns -1 and leaves the graph unchanged, so you can try one source after another. The digit app tries the player's file, then the weights it shipped with:
+Build the network, then load the player's weights. A failed load returns -1 and leaves the graph unchanged, so you can try one file after another. The digit app tries the player's file, then the weights it shipped with:
 
 <Code code={part(digitsMain, 'if (new_network(1))', 8)} lang="c" title="examples/3ds-digits/main.c" />
 
-If both loads fail, the graph keeps the starting weights it was built with. For save data, call `mlp_load_mem(g, data, size)`. It needs exactly the number of bytes that `mlp_save_size` gave.
+When the player's file loads, the digit app shows "Loaded your weights from the SD card." If both loads fail, the graph keeps the starting weights it was built with.
 
-**A load fails if a weight's shape changed since the save.** It can't catch a changed activation. If an update to your game changes a weight's shape, the old save stops loading, and the next source in the chain loads instead.
+**A load fails if a weight's shape changed since the save.** If an update to your game changes a weight's shape, the old save stops loading, and the next file you try loads instead. [`mlp_load`](/mlp3ds/reference/saving/#mlp_load) lists every check, and [a changed activation is not one of them](/mlp3ds/reference/saving/).
 
 ## Step 3: Let the player start over
 
-To undo what the player taught, load the shipped weights, then delete the save:
+To undo what the player taught, load the shipped weights, then delete the save. The digit app does this when the player presses Y:
 
-```c
-if (mlp_load(g, SHIPPED) == 0)
-    remove(SAVE_PATH);
-```
+<Code code={part(digitsMain, '(down & KEY_Y)', 7)} lang="c" title="examples/3ds-digits/main.c" />
 
-The digit app runs this code when the player presses Y. If the shipped weights fail to load, the graph keeps the player's weights, and the save stays on the SD card.
+The lines after `remove` reset the app's own lesson count and screen. If the shipped weights fail to load, the graph keeps the player's weights, and the save stays on the SD card.
 
 Your game now keeps the network a player trained from one session to the next.
 
