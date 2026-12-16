@@ -34,7 +34,15 @@ You see this:
 1 xor 1 = 0  (probability 1.000)
 ```
 
-The program trained a network to compute XOR, which gives 1 when its two inputs differ. Then it printed the network's answer for each pair of inputs, and saved the trained weights to `xor.mlp3`.
+The program trained a network to compute [XOR](/mlp3ds/get-started/first-network/). Then it printed the network's answer for each pair of inputs. Each line shows the two inputs, the answer the network picked, and the probability the network gave that answer.
+
+The program also saved the trained weights to a file. Check that the file is there:
+
+```sh
+ls xor.mlp3
+```
+
+It prints `xor.mlp3`. [Running inference](/mlp3ds/get-started/running-inference/) loads these weights.
 
 Every mlp3ds program builds on a PC this way. Pass your own `.c` files, `src/*.c`, `-Iinclude`, and `-lm`.
 

@@ -3,23 +3,39 @@ title: "What is mlp3ds"
 description: "What a neural network is, and what mlp3ds does with one in a 3DS program."
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import xor from '@repo/examples/xor.c?raw';
+import { part } from '@docs/excerpt.js';
+
 mlp3ds is a C99 library that builds, trains, and runs neural networks inside a 3DS program. By the end of Get started, a network trains on your console and gives the right answers.
 
 ## A neural network is a function you train
 
-A neural network takes a fixed number of floats and gives back a probability for each answer you defined. The gesture app gives its network 60 gyroscope readings and gets back 3 probabilities, one for Nod, one for Shake, and one for Steer. The answer with the highest probability is the network's answer.
+A neural network takes a fixed number of floats and gives back a fixed number of floats. A network that picks an answer gives back a probability for each answer. The gesture app gives its network 60 gyroscope readings and gets back 3 probabilities, one each for Nod, Shake, and Steer. The answer with the highest probability is the network's answer. A network that gives a number, such as where a ball lands, gives back that number.
 
-Inside, a network is a few layers. Each layer multiplies its floats by a matrix of numbers, then adds a row of numbers. Those numbers are the network's weights. [Your first network](/mlp3ds/get-started/first-network/) builds a network and explains each line.
+Inside, a network is a few layers. Each layer multiplies its floats by a matrix, adds a row of numbers, then applies a function such as `max(x, 0)`. The numbers in the matrices and the rows are the network's weights.
 
 A new network starts with random weights, so its answers are random too. Training sets the weights. You show the network samples with the right answer, such as five recordings of a Nod labeled Nod. Each training step changes the weights a little, so the probabilities move toward the right answers. After enough steps, the network gives the right answer for the samples it trained on, and for new input that looks like them.
 
-Inference means running a trained network on new input. Your game runs the network each time it needs an answer. Your program decides what goes in and what the answers mean.
+Inference means running a trained network on new input. Your game runs the network each time it needs an answer.
+
+## A network in C
+
+Get started uses one small network on every page. It computes XOR, which takes two bits and gives 1 when they differ. These lines from [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) build it:
+
+<Code code={part(xor, 'mlp_new(42)', 6)} lang="c" title="examples/xor.c" />
+
+`mlp_new` creates `g`, the graph that holds the network. Each call after it adds one piece of the network:
+
+- `mlp_input` makes room for floats, the 2 inputs in `x` and the right answers in `y`.
+- `mlp_dense` multiplies by a matrix and adds a row. With `mlp_relu`, which computes `max(x, 0)`, it makes one layer.
+- `mlp_softmax` is the last layer's function. It turns 2 floats into the probabilities of 0 and 1.
+
+You run this program in [Installation](/mlp3ds/get-started/installation/).
 
 ## What it does not do
 
-Know these limits before you pick mlp3ds:
-
-- It builds one kind of network, the multilayer perceptron. Each layer is a matrix multiply followed by a function such as `max(x, 0)`. It has no convolution layers and no recurrent layers.
+- It builds one kind of network, the multilayer perceptron, made of the layers above. It has no convolution layers and no recurrent layers.
 - It runs on one CPU core.
 - A network always picks one of its answers, even for input it never trained on. To answer "none of these", your program compares the input with the samples the network trained on. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how the gesture app does this.
 

@@ -5,6 +5,7 @@ description: "Add mlp3ds to the devkitPro 3DS template, then train the XOR netwo
 
 import { Code, Tabs, TabItem } from '@astrojs/starlight/components';
 import xor3ds from '@repo/examples/3ds-xor/main.c?raw';
+import { part } from '@docs/excerpt.js';
 
 By the end of this page, your 3DS trains an XOR network and prints the same four answers that `./xor` printed on your PC.
 
@@ -109,13 +110,23 @@ The four answers are the ones `./xor` printed on your PC. The 71 ms was measured
 
 In `source/main.c`, change `500` in the `for` loop to `0`. Run `make`, copy `xor3ds.3dsx` to the SD card again, and open it. The top line now says 0 ms, and every answer is 0, as in [Your first network](/mlp3ds/get-started/first-network/#step-1-run-it-without-training).
 
-## How the program works
+## What the 3DS program changes
 
-<Code code={xor3ds} lang="c" title="examples/3ds-xor/main.c" />
+[`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c) builds and trains the network from `examples/xor.c`, with three changes.
 
-`train_xor` builds a network of the same shape as `examples/xor.c`, with `mlp_tanh` in place of `mlp_relu`. The program trains its own weights, and both activations solve XOR. Because the activations differ, the first probability reads 1.000 on the console and 0.997 on your PC.
+The hidden layer's activation, the function it applies after its matrix, is `mlp_tanh` in place of `mlp_relu`:
 
-`train_xor` times the 500 training steps with `svcGetSystemTick`. Then it prints each answer with `mlp_argmax`, as `examples/xor.c` does. `main` opens a text console on the top screen, calls `train_xor` once, and waits for the START button.
+<Code code={part(xor3ds, 'mlp_tanh', 1)} lang="c" />
+
+Both activations solve XOR. Because they differ, the first probability reads 1.000 on the console and 0.997 on your PC.
+
+`svcGetSystemTick` times the 500 training steps:
+
+<Code code={part(xor3ds, 'u64 start', 7)} lang="c" />
+
+`main` opens a text console on the top screen, trains the network once, and waits for the START button:
+
+<Code code={part(xor3ds, 'gfxInitDefault', 13)} lang="c" />
 
 You can now build a 3DS program that trains a network on the console.
 

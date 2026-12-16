@@ -30,11 +30,11 @@ import paddle from '@repo/media/paddle.gif';
 
 mlp3ds is a C99 library that builds, trains, and runs neural networks inside any 3DS program. The three apps above are examples built with it. One trains on gestures from the gyroscope, one reads digits drawn on the touchscreen, and one is a paddle game whose network trains on where your shots land.
 
-## A network in six lines of C
+## A network in seven lines of C
 
-These lines from [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) build the network and its loss. The network computes XOR, the exclusive or of two bits:
+These lines from [`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) build a network that computes XOR, the exclusive or of two bits. The last line adds the loss, one number that says how far the network's answers are from the right ones:
 
-<Code code={part(xor, 'int x = mlp_input', 6)} lang="c" title="examples/xor.c" />
+<Code code={part(xor, 'mlp_new(42)', 7)} lang="c" title="examples/xor.c" />
 
 Later in the same file, the program writes the four samples into `x` and their right answers into `y`. Then it runs 500 training steps:
 

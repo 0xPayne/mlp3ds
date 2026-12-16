@@ -1,24 +1,14 @@
 ---
 title: "Your first network"
-description: "See what training changes in the XOR network, then read the code that builds, trains, and runs it."
+description: "Change one line of the XOR program at a time, and see what each change does to the network's answers."
 ---
 
 import { Code } from '@astrojs/starlight/components';
 import xor from '@repo/examples/xor.c?raw';
-import { part } from '@docs/excerpt.js';
 
-In [Installation](/mlp3ds/get-started/installation/), you ran `examples/xor.c` and it printed this:
+In [Installation](/mlp3ds/get-started/installation/), `./xor` trained a network and printed four right answers. On this page, you change one line of that program at a time and see what the change does to the answers.
 
-```
-0 xor 0 = 0  (probability 0.997)
-0 xor 1 = 1  (probability 1.000)
-1 xor 0 = 1  (probability 1.000)
-1 xor 1 = 0  (probability 1.000)
-```
-
-On this page, you see what training changed in those answers, then read the C that made them.
-
-XOR takes two bits and gives 1 when they differ. The table lists the four samples. Each sample is a pair of inputs with its right answer:
+XOR takes two bits and gives 1 when they differ. These are the four samples the network trains on. Each sample is a pair of inputs with its right answer:
 
 | First input | Second input | XOR |
 |---|---|---|
@@ -27,21 +17,39 @@ XOR takes two bits and gives 1 when they differ. The table lists the four sample
 | 1 | 0 | 1 |
 | 1 | 1 | 0 |
 
-Each line of output shows the two inputs, the answer the network picked, and the probability the network gave that answer. All four answers match the table.
+## The program
+
+This is `examples/xor.c`, the program you ran:
+
+<Code code={xor} lang="c" title="examples/xor.c" />
+
+`mlp_new(42)` creates `g`, the graph that holds the network. The 42 picks the random starting weights, so every run prints the same answers. Each `mlp_` call on the next six lines adds a node to the graph and returns its id:
+
+- `x` is the input, 4 samples of 2 floats each.
+- `y` is the labels, one right answer for each sample.
+- `hidden` is a dense layer of 8 numbers, then `mlp_relu`. A dense layer multiplies its inputs by a matrix of weights and adds a row of weights.
+- `logits` is a dense layer of 2 numbers, one for each answer.
+- `probs` is the 2 probabilities that the softmax makes from the logits.
+- `loss` is one number that says how far the probabilities are from the labels.
+
+Training makes the loss smaller. Pass `logits` to `mlp_softmax_xent`, [not `probs`](/mlp3ds/reference/losses/#mlp_softmax_xent).
+
+## Make a copy
+
+From the mlp3ds folder, copy the program to `my_xor.c`. The copy saves its weights to `my_xor.mlp3`, so your `xor.mlp3` stays as it is:
+
+```sh
+sed 's/xor\.mlp3/my_xor.mlp3/' examples/xor.c > my_xor.c
+```
+
+In each step below, you change one line of `my_xor.c`, then compile and run it.
 
 ## Step 1: Run it without training
 
-From the mlp3ds folder, make a copy of the program that runs 0 training steps:
+In `my_xor.c`, change `step < 500` to `step < 0`. Compile and run it:
 
 ```sh
-sed -e 's/step < 500/step < 0/' -e 's/xor\.mlp3/xor0.mlp3/' examples/xor.c > xor0.c
-```
-
-The copy, `xor0.c`, saves its weights to `xor0.mlp3`, so `examples/xor.c` and your `xor.mlp3` stay as they are. Compile and run it:
-
-```sh
-cc -std=c99 -Iinclude xor0.c src/*.c -lm -o xor0
-./xor0
+cc -std=c99 -Iinclude my_xor.c src/*.c -lm -o my_xor && ./my_xor
 ```
 
 You see this:
@@ -53,69 +61,114 @@ You see this:
 1 xor 1 = 0  (probability 0.864)
 ```
 
-The network answers 0 every time, so two of its four answers are wrong. Its weights are still the random values it started with. The 500 training steps made the answers right.
+The network answers 0 every time, so two answers are wrong. Its weights are still the random ones `mlp_new(42)` picked. Each training step runs `mlp_forward` to compute the loss, `mlp_backward` to find which way to move each weight, and `mlp_adam` to move it.
 
-## The program
+Change `step < 0` back to `step < 500`.
 
-This is `examples/xor.c`, the program you ran in Installation:
+## Step 2: Change the labels
 
-<Code code={xor} lang="c" title="examples/xor.c" />
+Each pair of numbers in `out` is the label for one sample. `1, 0` means the answer is 0, and `0, 1` means the answer is 1. Change the last pair, the label for 1 xor 1, from `1, 0` to `0, 1`:
 
-## How the program builds the network
+```c
+const float out[] = { 1, 0,  0, 1,  0, 1,  0, 1 };
+```
 
-These lines build the network:
+Compile and run it:
 
-<Code code={part(xor, 'mlp_new(42)', 7)} lang="c" />
+```sh
+cc -std=c99 -Iinclude my_xor.c src/*.c -lm -o my_xor && ./my_xor
+```
 
-`mlp_new(42)` creates a graph. A graph holds one network, with its weights and the memory it needs. The 42 is a seed. It picks the random starting weights, so the program prints the same answers on every run.
+You see this:
 
-Each line after it adds a node to the graph and returns its node id, an `int`. The `mlp_` calls that add a node are builders. Later calls take node ids to say which node they read:
+```
+0 xor 0 = 0  (probability 0.995)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 1  (probability 1.000)
+1 xor 1 = 1  (probability 1.000)
+```
 
-- `mlp_input(g, 4, 2)` makes room for 4 samples of 2 floats each. `x` holds the samples.
-- `y` holds their labels. A label is the right answer, written one-hot. It has one float per answer, with 1 for the right answer and 0 for the other. So the label for 0 is `{1, 0}`, and the label for 1 is `{0, 1}`.
-- `mlp_dense(g, x, 8)` gives 8 numbers for each sample. Each one is the sample's floats multiplied by weights, added up, plus one more weight.
-- `mlp_relu` sets every negative number to 0. Without it, the two dense layers together would still be one weighted sum of the inputs, and no weighted sum computes XOR.
-- The second `mlp_dense` gives 2 numbers, one for each answer. The code names these raw numbers `logits`.
-- `mlp_softmax` turns each sample's logits into probabilities that add up to 1. The program prints its answers from `probs`.
-- `mlp_softmax_xent` applies a softmax to the logits and compares the result with the labels in `y`. It gives the loss, one number that says how far the probabilities are from the labels. Training makes the loss smaller.
+The program still prints `xor`, but the network now computes OR, which gives 1 when either input is 1. The labels are the only place the program says what to compute.
 
-**Pass `logits` to `mlp_softmax_xent`, not `probs`.** With `probs`, the softmax runs twice. The program still runs, but its loss stops falling at 0.314, even after all four answers are right. The loss then no longer tells you how well the network fits.
+Change the last pair back to `1, 0`.
 
-Then the program checks for an error once:
+## Step 3: Give the hidden layer one number
 
-<Code code={part(xor, 'if (mlp_error(g))', 5)} lang="c" />
+Change `mlp_dense(g, x, 8)` to `mlp_dense(g, x, 1)`. Compile and run it:
 
-When a builder fails, for example on two shapes that don't match, the graph keeps the error message. Every later call on that graph does nothing. So one check after the last builder catches a failure in any line above it. `mlp_new` never returns `NULL`. If it can't allocate, `mlp_error` reports that too.
+```sh
+cc -std=c99 -Iinclude my_xor.c src/*.c -lm -o my_xor && ./my_xor
+```
 
-## How it trains
+You see this:
 
-These lines copy the four samples into `x` and their labels into `y`:
+```
+0 xor 0 = 0  (probability 0.667)
+0 xor 1 = 1  (probability 1.000)
+1 xor 0 = 0  (probability 0.667)
+1 xor 1 = 0  (probability 0.667)
+```
 
-<Code code={part(xor, 'const float in[]', 4)} lang="c" />
+The answer for 1 xor 0 is wrong. With one number, the hidden layer gives three of the inputs the same value, 0. Two of those three answers are 0, so the best the network can do is answer 0 with probability 0.667 for all three.
 
-`mlp_data` gives a pointer to a node's floats. They are stored row after row, one row per sample. The first sample is `0, 0`, and its label is `1, 0`, because 0 xor 0 is 0.
+Change `1` back to `8`.
 
-Each pass of this loop is one training step:
+## Step 4: Remove mlp_relu
 
-<Code code={part(xor, 'for (int step', 5)} lang="c" />
+Change the `hidden` line to this:
 
-A training step does three things:
+```c
+int hidden = mlp_dense(g, x, 8);
+```
 
-1. `mlp_forward(g, loss)` runs every node up to the loss, on all four samples.
-2. `mlp_backward(g, loss)` computes which way to move each weight to make the loss smaller.
-3. `mlp_adam(g, 0.05f)` moves every weight a small amount that way. The `0.05f` is the learning rate. It sets how far each step moves the weights.
+Compile and run it:
 
-## How it prints the answers
+```sh
+cc -std=c99 -Iinclude my_xor.c src/*.c -lm -o my_xor && ./my_xor
+```
 
-These lines run the trained network and print one line per sample:
+You see this:
 
-<Code code={part(xor, 'mlp_forward(g, probs)', 8)} lang="c" />
+```
+0 xor 0 = 1  (probability 0.500)
+0 xor 1 = 0  (probability 0.500)
+1 xor 0 = 1  (probability 0.500)
+1 xor 1 = 1  (probability 0.500)
+```
 
-`mlp_forward(g, probs)` runs the network up to `probs`. `probs` has one row per sample, with two floats, the probability of 0 and the probability of 1. `mlp_argmax(g, probs, i)` returns the column with the larger probability in row `i`. That column is the answer the network picked. `[2 * i + answer]` reads the probability of that answer.
+Every probability is 0.500, so the network can't tell 0 from 1. `mlp_relu` sets every negative number to 0. Without it, the two dense layers together compute one weighted sum of the inputs, and no weighted sum computes XOR.
 
-`mlp_save` writes the trained weights to `xor.mlp3`, and `mlp_free` frees the graph.
+Change the line back to `int hidden = mlp_relu(g, mlp_dense(g, x, 8));`.
 
-You can now build a network, train it, and read its answers.
+## Step 5: Change the learning rate
+
+The `0.05f` in `mlp_adam(g, 0.05f)` is the learning rate. It sets how far each training step moves the weights. Change it to `0.5f`, then compile and run it:
+
+```sh
+cc -std=c99 -Iinclude my_xor.c src/*.c -lm -o my_xor && ./my_xor
+```
+
+You see this:
+
+```
+0 xor 0 = 1  (probability 0.500)
+0 xor 1 = 1  (probability 0.500)
+1 xor 0 = 1  (probability 0.500)
+1 xor 1 = 1  (probability 0.500)
+```
+
+Each step moves the weights too far, and the network ends at 0.500 for every input, as in Step 4. Now change it to `0.001f`, then compile and run it again:
+
+```
+0 xor 0 = 0  (probability 0.532)
+0 xor 1 = 1  (probability 0.745)
+1 xor 0 = 1  (probability 0.689)
+1 xor 1 = 0  (probability 0.702)
+```
+
+All four answers are right, but the probabilities are between 0.532 and 0.745. Steps that small need more of them. With `step < 2000`, the same rate gives probabilities from 0.909 to 0.989.
+
+You can now change a network's labels, its size, and its learning rate, and read what each change does to its answers.
 
 ## Next steps
 

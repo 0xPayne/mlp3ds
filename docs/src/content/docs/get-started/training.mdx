@@ -7,7 +7,7 @@ import { Code } from '@astrojs/starlight/components';
 import rings from '@repo/examples/rings.c?raw';
 import { part } from '@docs/excerpt.js';
 
-On this page, you run a program that trains a network on 1,024 samples and saves its weights. The program also checks the network on 256 test samples it never trained on. Then you read how each part works.
+On this page, you run a program that trains a network on 1,024 samples and saves its weights. The program also checks the network on 256 test samples it never trained on. Then you change its data and see what the network does.
 
 Your samples will come from your game, such as touch points or gyroscope readings. This program makes up its samples so it runs on its own. Each sample is a random point in a square from -1 to 1, and the answer is the ring the point falls in:
 
@@ -38,61 +38,7 @@ step 2500  loss 0.100
 252 of 256 test samples right
 ```
 
-The loss falls from 1.059 to 0.035 as the network trains. The network then gets 252 of the 256 test samples right, and `rings.mlp3` now holds its weights.
-
-## How the samples are stored
-
-Each sample's floats sit in one row of `points`, and its answer, a number from 0 to 2, sits in `rings`:
-
-<Code code={part(rings, '#define TRAIN', 7)} lang="c" />
-
-`make_data` fills both arrays. Your program fills them from the game instead:
-
-<Code code={part(rings, 'static void make_data', 10)} lang="c" />
-
-Every sample has the same number of floats, here 2. Keep the floats between about -1 and 1, as these are. Large floats give large logits from the first training step. With the inputs multiplied by 100, the first loss is 41.673 in place of 1.059. The network then gets 225 of 256 test samples right in place of 252. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
-
-The first 1,024 samples are for training. The last 256 are test samples, kept back to check the network at the end. `coord` gives the same random numbers on every computer, so your output matches this page.
-
-## Build the network for one batch
-
-A batch is the samples that one training step uses. The program builds the input with one row per sample in a batch, and the labels with one column per answer:
-
-<Code code={part(rings, 'mlp_graph *g = mlp_new(1)', 12)} lang="c" />
-
-A training step on a batch of 32 costs the same whether you have 1,024 samples or a million. The loss is the mean over the batch, so each step moves the weights to suit all 32 samples, not one.
-
-## How each training step fills a batch
-
-At the start of each training step, the program copies the next 32 samples into the input, and writes their labels one-hot:
-
-<Code code={part(rings, '/* Copy the next BATCH', 9)} lang="c" />
-
-The `memset` sets every label float to 0. The loop then sets a 1 in each sample's row, in the column of its answer. `s` goes back to 0 after the last training sample, so training goes through the samples again and again.
-
-## How it trains and prints the loss
-
-After the batch is in place, the program runs one training step, and prints the loss every 500 steps:
-
-<Code code={part(rings, 'mlp_forward(g, loss)', 5)} lang="c" />
-
-The loss node holds one float, so `mlp_data(g, loss)[0]` reads it. Each print is the loss of one batch, so it can go up between two prints, as it does at step 2500. Look at the trend over many prints.
-
-The `0.01f` is the learning rate. It sets how far each step moves the weights. Start your own network at 0.01, as this program does. If the loss jumps up and down over many prints instead of falling, lower the rate.
-
-## How it checks the test samples
-
-A network can get its training samples right and still get new samples wrong. So the program runs each test sample alone, and counts the answers `mlp_argmax` gets right:
-
-<Code code={part(rings, '/* Run each test sample', 8)} lang="c" />
-
-`mlp_set_batch(g, 1)` makes the whole graph use only the first row of every input, without building a new graph. To train again afterward, call `mlp_set_batch(g, BATCH)` first.
-
-## How it saves the weights
-
-<Code code={part(rings, 'if (mlp_save', 2)} lang="c" />
-
-`mlp_save` returns 0 on success. Load the file with `mlp_load` into a network built the same way, as in [Running inference](/mlp3ds/get-started/running-inference/).
+The loss falls from 1.059 to 0.035 as the network trains. It reads 0.100 at step 2500 because each print is the loss of one batch of 32 samples, not of all 1,024. The network then gets 252 of the 256 test samples right, and `rings.mlp3` now holds its weights.
 
 ## Step 2: Add a fourth ring
 
@@ -135,12 +81,98 @@ step 2500  loss 0.192
 
 `ANSWERS` sets the number of columns in the labels and in the last `mlp_dense`, so the network now picks 1 of 4 answers. The first loss is higher, 1.455 in place of 1.059, because the untrained network spreads its probabilities over 4 answers in place of 3. After training, the network gets 249 of 256 test samples right.
 
-## Train a network that gives a number
+## Step 3: Make the inputs large
 
-When the network should give a number, such as where a ball lands, train with [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.
+Copy the program again:
+
+```sh
+cp examples/rings.c rings100.c
+```
+
+In `rings100.c`, in `make_data`, multiply each float by 100:
+
+```c
+points[i][0] = 100 * px;
+points[i][1] = 100 * py;
+```
+
+Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude rings100.c src/*.c -lm -o rings100
+./rings100
+```
+
+You see this:
+
+```
+step    0  loss 41.673
+step  500  loss 0.778
+step 1000  loss 0.363
+step 1500  loss 0.169
+step 2000  loss 0.077
+step 2500  loss 0.262
+225 of 256 test samples right
+```
+
+Large floats give large logits from the first training step, so the first loss is 41.673 in place of 1.059. The network ends with 225 of 256 test samples right in place of 252. Keep your floats between about -1 and 1. [Feed it your own input](/mlp3ds/technical/your-own-input/) shows how to turn 3DS input into floats like these.
+
+## How it stores the samples
+
+Each sample's floats sit in one row of `points`, and its answer, a number from 0 to 2, sits in `rings`:
+
+<Code code={part(rings, '#define TRAIN', 7)} lang="c" />
+
+`make_data` fills both arrays. Your program fills them from the game instead:
+
+<Code code={part(rings, 'static void make_data', 10)} lang="c" />
+
+Every sample has the same number of floats, here 2, between -1 and 1.
+
+The first 1,024 samples are for training. The last 256 are test samples, kept back to check the network at the end. `coord` gives the same random numbers on every computer, so your output matches this page.
+
+## How it builds the network for one batch
+
+A batch is the samples that one training step uses. The program builds the input with one row per sample in a batch, and the labels with one column per answer:
+
+<Code code={part(rings, 'mlp_graph *g = mlp_new(1)', 12)} lang="c" />
+
+A training step on a batch of 32 costs the same whether you have 1,024 samples or a million. The loss is the mean over the batch, so each step moves the weights to suit all 32 samples, not one.
+
+## How it fills each batch
+
+At the start of each training step, the program copies the next 32 samples into the input, and writes their labels one-hot:
+
+<Code code={part(rings, '/* Copy the next BATCH', 9)} lang="c" />
+
+The `memset` sets every label float to 0. The loop then sets a 1 in each sample's row, in the column of its answer. `s` goes back to 0 after the last training sample, so training goes through the samples again and again.
+
+## How it trains
+
+After the batch is in place, the program runs one training step, and prints the loss every 500 steps:
+
+<Code code={part(rings, 'mlp_forward(g, loss)', 5)} lang="c" />
+
+The loss node holds one float, so `mlp_data(g, loss)[0]` reads it. Because each print is the loss of one batch, look at the trend over many prints.
+
+The `0.01f` is the [learning rate](/mlp3ds/get-started/first-network/#step-5-change-the-learning-rate). Start your own network at 0.01, as this program does. If the loss jumps up and down over many prints instead of falling, lower the rate.
+
+## How it checks the test samples
+
+A network can get its training samples right and still get new samples wrong. So the program runs each test sample alone, and counts the answers `mlp_argmax` gets right:
+
+<Code code={part(rings, '/* Run each test sample', 8)} lang="c" />
+
+`mlp_set_batch(g, 1)` makes the whole graph use only the first row of every input, without building a new graph. To train again afterward, call `mlp_set_batch(g, BATCH)` first.
+
+## How it saves the weights
+
+<Code code={part(rings, 'if (mlp_save', 2)} lang="c" />
+
+`mlp_save` returns 0 on success. Load the file with `mlp_load` into a network built the same way, as in [Running inference](/mlp3ds/get-started/running-inference/).
 
 You can now train a network on samples you choose, count how many test samples it gets right, and save its weights.
 
 ## Next steps
 
-[Feed it your own input](/mlp3ds/technical/your-own-input/) turns 3DS input, such as the gyroscope or the touchscreen, into samples.
+[Feed it your own input](/mlp3ds/technical/your-own-input/) turns 3DS input, such as the gyroscope or the touchscreen, into samples. To train a network that gives a number, such as where a ball lands, use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of a softmax.
