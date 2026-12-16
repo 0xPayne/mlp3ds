@@ -266,6 +266,11 @@ The gesture code in [`gesture.c`](examples/3ds-gesture/gesture.c) has no 3DS cal
 
 ### Paddle
 
+<p align="center">
+  <img src="media/paddle.gif" width="300" alt="A paddle game on an Old 3DS. The bottom screen's bars, one per rally, turn from pink to green as the CPU learns where the shots land">
+</p>
+<p align="center"><em>About 70 rallies on an Old 3DS, sped up 8 times. Each bar is how far off the CPU's guess was, green when it hit the ball back.</em></p>
+
 Hit the ball back. The CPU paddle knows no physics. It asks its network where each of your shots will reach its side, and moves there. When the ball arrives, the real height becomes a new example, and the network takes 400 Adam steps. The field is the same upside down, so each rally also teaches its mirror image. Each step uses 16 of the last 128 examples, picked at random, so a step costs the same however many the CPU remembers. On a PC, `make test` plays the same game and checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 20 to 50 rallies.
 
 | Button | Action |
