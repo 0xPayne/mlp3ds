@@ -1,0 +1,93 @@
+#include <string.h>
+
+#include "paddle.h"
+
+void paddle_ball_step(paddle_ball *b)
+{
+    const float top = PADDLE_BALL / 2, bottom = PADDLE_FIELD_H - PADDLE_BALL / 2;
+    b->x += b->vx;
+    b->y += b->vy;
+    if (b->y < top) {
+        b->y = 2 * top - b->y;
+        b->vy = -b->vy;
+    } else if (b->y > bottom) {
+        b->y = 2 * bottom - b->y;
+        b->vy = -b->vy;
+    }
+}
+
+void paddle_hit(paddle_ball *b, float paddle_y)
+{
+    float offset = (b->y - paddle_y) / (PADDLE_HEIGHT / 2);
+    if (offset < -1)
+        offset = -1;
+    if (offset > 1)
+        offset = 1;
+    b->vx = b->vx > 0 ? -PADDLE_SPEED : PADDLE_SPEED;
+    b->vy = 1.2f * PADDLE_SPEED * offset;
+}
+
+float paddle_landing(paddle_ball b)
+{
+    while (b.x + PADDLE_BALL / 2 < PADDLE_CPU_X)
+        paddle_ball_step(&b);
+    return b.y;
+}
+
+/* The launch height, and how far the ball would travel up or down on its
+ * way across if there were no walls. Both in field heights, so near 1. */
+static void features(const paddle_ball *b, float f[2])
+{
+    f[0] = b->y / PADDLE_FIELD_H;
+    f[1] = b->vy / b->vx * (PADDLE_CPU_X - b->x) / PADDLE_FIELD_H;
+}
+
+int paddle_net_build(paddle_net *n, uint32_t seed)
+{
+    memset(n, 0, sizeof *n);
+    n->g = mlp_new(seed);
+    n->in = mlp_input(n->g, PADDLE_EXAMPLES, 2);
+    n->target = mlp_input(n->g, PADDLE_EXAMPLES, 1);
+    int hidden = mlp_relu(n->g, mlp_dense(n->g, n->in, 32));
+    n->pred = mlp_dense(n->g, hidden, 1);
+    n->loss = mlp_mse(n->g, n->pred, n->target);
+    return mlp_error(n->g) ? -1 : 0;
+}
+
+void paddle_net_free(paddle_net *n)
+{
+    mlp_free(n->g);
+    n->g = NULL;
+}
+
+float paddle_predict(paddle_net *n, const paddle_ball *launch)
+{
+    mlp_set_batch(n->g, 1);
+    features(launch, mlp_data(n->g, n->in));
+    mlp_forward(n->g, n->pred);
+    float y = mlp_data(n->g, n->pred)[0] * PADDLE_FIELD_H;
+    const float top = PADDLE_BALL / 2, bottom = PADDLE_FIELD_H - PADDLE_BALL / 2;
+    return y < top ? top : y > bottom ? bottom : y;
+}
+
+void paddle_remember(paddle_net *n, const paddle_ball *launch, float landed_y)
+{
+    features(launch, n->launches[n->next]);
+    n->landings[n->next] = landed_y / PADDLE_FIELD_H;
+    n->next = (n->next + 1) % PADDLE_EXAMPLES;
+    if (n->count < PADDLE_EXAMPLES)
+        n->count++;
+}
+
+float paddle_train_step(paddle_net *n)
+{
+    if (n->count == 0)
+        return 0.0f;
+    mlp_set_batch(n->g, n->count);
+    memcpy(mlp_data(n->g, n->in), n->launches, n->count * sizeof n->launches[0]);
+    memcpy(mlp_data(n->g, n->target), n->landings, n->count * sizeof n->landings[0]);
+    mlp_forward(n->g, n->loss);
+    mlp_backward(n->g, n->loss);
+    mlp_adam(n->g, 0.01f);
+    return mlp_data(n->g, n->loss)[0];
+}

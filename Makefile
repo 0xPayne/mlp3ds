@@ -8,10 +8,11 @@ LIB     := $(wildcard src/*.c)
 HDR     := include/mlp3ds.h src/mlp_internal.h
 DIGITS  := examples/3ds-digits/digits.c examples/3ds-digits/digits.h
 GESTURE := examples/3ds-gesture/gesture.c examples/3ds-gesture/gesture.h
+PADDLE  := examples/3ds-paddle/paddle.c examples/3ds-paddle/paddle.h
 
 .PHONY: all test test-export lib-3ds install-3ds dist-3ds size-3ds release-3ds clean
 
-all: build/test build/test_infer build/test_gesture build/test_digits build/train_mnist build/xor build/test_cxx
+all: build/test build/test_infer build/test_gesture build/test_paddle build/test_digits build/train_mnist build/xor build/test_cxx
 
 build/test: tests/test.c $(LIB) $(HDR)
 	@mkdir -p build
@@ -24,6 +25,10 @@ build/test_infer: tests/test_infer.c $(LIB) $(HDR)
 build/test_gesture: tests/test_gesture.c $(GESTURE) $(LIB) $(HDR)
 	@mkdir -p build
 	$(CC) $(FLAGS) $(SAN) -Iexamples/3ds-gesture tests/test_gesture.c examples/3ds-gesture/gesture.c $(LIB) -o $@ -lm
+
+build/test_paddle: tests/test_paddle.c $(PADDLE) $(LIB) $(HDR)
+	@mkdir -p build
+	$(CC) $(FLAGS) $(SAN) -Iexamples/3ds-paddle tests/test_paddle.c examples/3ds-paddle/paddle.c $(LIB) -o $@ -lm
 
 build/test_digits: tests/test_digits.c $(DIGITS) $(LIB) $(HDR)
 	@mkdir -p build
@@ -58,6 +63,7 @@ test: all
 	./build/test
 	./build/test_infer
 	./build/test_gesture
+	./build/test_paddle
 	! nm build/test_infer | grep -wE '_?($(subst $(eval) ,|,$(strip $(TRAINING_CODE))))'
 	./build/test_cxx
 	./build/test_digits
@@ -102,8 +108,10 @@ dist-3ds: lib-3ds
 release-3ds: dist-3ds
 	$(MAKE) -C examples/3ds-digits
 	$(MAKE) -C examples/3ds-gesture
+	$(MAKE) -C examples/3ds-paddle
 	mkdir -p build/release
 	cp examples/3ds-digits/mlp3ds.3dsx examples/3ds-gesture/mlp3ds-gesture.3dsx \
+		examples/3ds-paddle/mlp3ds-paddle.3dsx \
 		build/mlp3ds-3ds.tar.gz build/release/
 
 size-3ds: lib-3ds
