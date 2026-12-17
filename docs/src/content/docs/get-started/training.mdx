@@ -1,14 +1,15 @@
 ---
 title: "Training a network"
-description: "Train a network on your own samples, check it on samples it never trained on, and save its weights."
+description: "Write a training program one piece at a time: build a network, train it, check it on samples it never saw, and save its weights."
 ---
 
 import { Code } from '@astrojs/starlight/components';
 import rings from '@repo/examples/rings.c?raw';
+import { part } from '@docs/excerpt.js';
 
-On this page, you run a program that trains a network on 1,024 samples and saves its weights. The program also checks the network on 256 test samples it never trained on. Then you change its learning rate and its data, and see what the network does.
+On this page, you write a program that trains a network, one piece at a time. At the end, you have a file of trained weights and a count of how many new samples the network gets right.
 
-Your samples will come from your game, such as touch points or gyroscope readings. This program makes up its samples so it runs on its own. Each sample is a random point in a square from -1 to 1, and the answer is the ring the point falls in:
+The network learns which ring a point falls in. Each sample is a point from -1 to 1 on each axis, and its answer is a ring:
 
 | Answer | The point is |
 |---|---|
@@ -16,19 +17,66 @@ Your samples will come from your game, such as touch points or gyroscope reading
 | 1 | from 0.4 to 0.8 from the center |
 | 2 | farther than 0.8 from the center |
 
-## Step 1: Run the example
+In a game, your samples come from the player, such as touch points or gyroscope readings. Here the program makes them up, so it runs on its own.
 
-The program is [`examples/rings.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/rings.c):
+## Step 1: Start with the samples
 
-<Code code={rings} lang="c" title="examples/rings.c" />
-
-`make_data` makes up the samples. It puts each sample's 2 floats in one row of `points`, and its answer in `rings`. Your program fills these arrays from the game instead. `coord` gives the same random numbers on every computer, so your output matches this page.
-
-From the mlp3ds folder, compile it with the library and run it:
+From the mlp3ds folder, copy the top of [`examples/rings.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/rings.c) into a new file. This is everything above `main`:
 
 ```sh
-cc -std=c99 -Iinclude examples/rings.c src/*.c -lm -o rings
-./rings
+sed '/^int main/,$d' examples/rings.c > my_rings.c
+```
+
+Your file now holds the samples and a few sizes:
+
+<Code code={part(rings, '#define TRAIN', 7)} lang="c" title="my_rings.c" />
+
+Each sample is 2 floats in one row of `points`, and its answer is in `rings`. Below these lines, `make_data` fills both arrays with 1,280 made-up samples. In your game, you fill them yourself.
+
+The program trains on the first 1,024 samples. It keeps the last 256 back as test samples, because a network can get its training samples right and still get new samples wrong.
+
+## Step 2: Build the network
+
+Add `main` to the end of `my_rings.c`. It makes the samples and builds the network:
+
+<Code code={part(rings, 'int main(void)', 16)} lang="c" title="my_rings.c" />
+
+Then close `main` with a `}` on the last line.
+
+These are the same pieces as in [Your first network](/mlp3ds/get-started/first-network/#the-program), with bigger sizes. `x` holds 32 samples of 2 floats. `y` holds their labels, 3 floats each, one for each answer. The hidden layer has 16 numbers, and the last layer gives one logit for each answer.
+
+If a size is wrong, every call after it does nothing, and `mlp_error` returns a message. You check it once, after the last layer. Compile and run the program:
+
+```sh
+cc -std=c99 -Iinclude my_rings.c src/*.c -lm -o my_rings && ./my_rings
+```
+
+It prints nothing, because nothing went wrong. To see an error, change `mlp_input(g, BATCH, ANSWERS)` to `mlp_input(g, BATCH, 4)`, and run it again:
+
+```
+softmax_xent: logits and labels differ in shape
+```
+
+The labels have 4 columns, and the logits have 3. Change the `4` back to `ANSWERS`.
+
+## Step 3: Train it
+
+Add the training loop before the last `}` of `main`:
+
+<Code code={part(rings, 'for (int step = 0; step < 3000', 16)} lang="c" title="my_rings.c" />
+
+Each pass through the loop is one training step. A training step uses a batch, here `BATCH`, 32 samples:
+
+1. `mlp_data` gives the floats of `x` and `y`. The loop copies the next 32 samples into `x`.
+2. The labels are one-hot. Each sample gets 3 floats, with 1 in the column of its answer and 0 in the others. `memset` sets them all to 0, and the loop sets each 1.
+3. `mlp_forward` computes the loss. `mlp_backward` finds which way to move each weight. `mlp_adam` moves them.
+
+After the last training sample, the loop starts again from the first. A step costs the same with 1,024 samples or a million.
+
+Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude my_rings.c src/*.c -lm -o my_rings && ./my_rings
 ```
 
 You see this:
@@ -40,63 +88,52 @@ step 1000  loss 0.099
 step 1500  loss 0.047
 step 2000  loss 0.035
 step 2500  loss 0.100
+```
+
+The loss falls from 1.059 to 0.035 as the network trains. It reads 0.100 at step 2500 because each print is the loss of one batch, and one batch can have a high loss. Look at the trend over many prints.
+
+`0.01f` is the [learning rate](/mlp3ds/get-started/first-network/#step-5-change-the-learning-rate). Start your own network at 0.01. If the loss jumps up and down over many prints, lower it.
+
+## Step 4: Check it on new samples
+
+Add these lines after the training loop:
+
+<Code code={part(rings, '/* Run each test sample alone', 9)} lang="c" title="my_rings.c" />
+
+`mlp_set_batch(g, 1)` makes every input use only its first row, so the network runs one sample at a time. You don't build a new graph. For each test sample, `mlp_argmax` picks the answer with the highest probability, and the loop counts the right ones.
+
+Compile and run it. After the loss lines, you see this:
+
+```
 252 of 256 test samples right
 ```
 
-The loss falls from 1.059 to 0.035 as the network trains. It reads 0.100 at step 2500 because each print is the loss of one batch, not of all 1,024 samples. One batch can have a high loss, so look at the trend over many prints.
+The network never trained on these 256 samples, and it gets 252 of them right.
 
-A batch is the samples that one training step uses, here `BATCH`, 32. `x` has one row for each sample in a batch. At the start of each training step, the program copies the next 32 samples into `x`. After the last training sample, it starts again from the first. A training step costs the same whether you have 1,024 samples or a million.
+## Step 5: Save the weights
 
-The last line counts test samples. The program trains on the first 1,024 samples and keeps the last 256 back, because a network can get its training samples right and still get new samples wrong. After training, `mlp_set_batch(g, 1)` makes the whole graph use only the first row of every input, without building a new graph. The program then runs each test sample alone, and counts the answers that `mlp_argmax` gets right.
+The last lines of `main` save the weights and free the graph. They end with the `}` that closes `main`, so they replace the `}` you added in Step 2:
 
-Last, `mlp_save` writes the weights to `rings.mlp3`, and returns 0 on success. Load the file with `mlp_load` into a network built the same way, as in [Running inference](/mlp3ds/get-started/running-inference/).
+<Code code={part(rings, 'if (mlp_save(g, "rings.mlp3")', 5)} lang="c" title="my_rings.c" />
 
-## Step 2: Lower the learning rate
-
-The `0.01f` in `mlp_adam(g, 0.01f)` is the [learning rate](/mlp3ds/get-started/first-network/#step-5-change-the-learning-rate). The comment in `include/mlp3ds.h` calls 0.001 a usual rate. Copy the program to try that rate:
+`mlp_save` returns 0 on success. Compile and run it, then list the file:
 
 ```sh
-cp examples/rings.c rings_slow.c
+cc -std=c99 -Iinclude my_rings.c src/*.c -lm -o my_rings && ./my_rings
+ls rings.mlp3
 ```
 
-In `rings_slow.c`, change the rate to `0.001f`:
+You see the same output as Step 4, and then `rings.mlp3`. [Running inference](/mlp3ds/get-started/running-inference/) loads a file like this one into a network built the same way.
 
-```c
-mlp_adam(g, 0.001f);
-```
+## The whole program
 
-Compile and run it:
+Your file now matches `examples/rings.c`:
 
-```sh
-cc -std=c99 -Iinclude rings_slow.c src/*.c -lm -o rings_slow
-./rings_slow
-```
+<Code code={rings} lang="c" title="examples/rings.c" />
 
-You see this:
+## Try a fourth ring
 
-```
-step    0  loss 1.059
-step  500  loss 0.882
-step 1000  loss 0.575
-step 1500  loss 0.448
-step 2000  loss 0.332
-step 2500  loss 0.318
-239 of 256 test samples right
-```
-
-The first loss is the same 1.059, because the network starts from the same weights. Each training step then moves the weights about a tenth as far. At step 500 the loss is 0.882, where the rate 0.01 had reached 0.214. After 2,500 steps, the network gets 239 of 256 test samples right in place of 252.
-
-Start your own network at 0.01. If the loss jumps up and down over many prints instead of falling, lower the rate. `examples/xor.c` uses 0.05, and it gets all four answers right at 0.01 too.
-
-## Step 3: Add a fourth ring
-
-Your data sets the answers the network picks. Give it a fourth answer, for points farther than 1.2 from the center. First, copy the program:
-
-```sh
-cp examples/rings.c rings4.c
-```
-
-In `rings4.c`, change `ANSWERS` to 4:
+Your labels set the answers the network picks. In `my_rings.c`, change `ANSWERS` to 4:
 
 ```c
 #define ANSWERS 4
@@ -108,14 +145,7 @@ Then, in `make_data`, give the points farther than 1.2 from the center the answe
 rings[i] = r < 0.4f ? 0 : r < 0.8f ? 1 : r < 1.2f ? 2 : 3;
 ```
 
-Compile and run it:
-
-```sh
-cc -std=c99 -Iinclude rings4.c src/*.c -lm -o rings4
-./rings4
-```
-
-You see this:
+Compile and run it. You see this:
 
 ```
 step    0  loss 1.455
@@ -127,35 +157,20 @@ step 2500  loss 0.192
 249 of 256 test samples right
 ```
 
-`ANSWERS` sets the number of columns in the labels `y` and in the last `mlp_dense`, so the network now picks 1 of 4 answers. Each sample's labels are one-hot, one float for each answer, with 1 in the column of the right answer and 0 in the others. A sample with the answer 3 now has the labels `0 0 0 1`. In the training step, the `memset` sets every label float to 0, and the loop sets the 1.
+`ANSWERS` sets the columns of `y` and of the last layer, so each label is now 4 floats. The first loss is 1.455 in place of 1.059, because the untrained network spreads its guesses over 4 answers. Change both lines back.
 
-The first loss is higher, 1.455 in place of 1.059, because the untrained network spreads its probabilities over 4 answers in place of 3. After training, the network gets 249 of 256 test samples right.
+To train a network that gives a number, such as where a ball lands, put the numbers in the labels. Then use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of `mlp_softmax_xent`.
 
-One-hot labels are for a network that picks an answer. To train a network that gives a number, such as where a ball lands, put the numbers in the labels and use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of `mlp_softmax_xent`.
+## Try large inputs
 
-## Step 4: Make the inputs large
-
-Copy the program again:
-
-```sh
-cp examples/rings.c rings100.c
-```
-
-In `rings100.c`, in `make_data`, multiply each float by 100:
+In `make_data`, multiply each float by 100:
 
 ```c
 points[i][0] = 100 * px;
 points[i][1] = 100 * py;
 ```
 
-Compile and run it:
-
-```sh
-cc -std=c99 -Iinclude rings100.c src/*.c -lm -o rings100
-./rings100
-```
-
-You see this:
+Compile and run it. You see this:
 
 ```
 step    0  loss 41.673
@@ -167,10 +182,10 @@ step 2500  loss 0.262
 225 of 256 test samples right
 ```
 
-Large floats give large logits from the first training step, so the first loss is 41.673 in place of 1.059. The network ends with 225 of 256 test samples right in place of 252. `rings.c` keeps every float between -1 and 1. Keep your own floats between about -1 and 1. [Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) shows how.
+The first loss is 41.673, and the network gets 225 test samples right in place of 252. Large floats give large logits from the first step. Keep your own floats between about -1 and 1.
 
-You can now train a network on samples you choose, count how many test samples it gets right, and save its weights.
+You can now write a program that trains a network on your samples, checks it on new ones, and saves its weights.
 
 ## Next steps
 
-[Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) turns 3DS input, such as the gyroscope or the touchscreen, into samples.
+[Turn 3DS input into floats](/mlp3ds/technical/your-own-input/) turns the gyroscope or the touchscreen into samples.

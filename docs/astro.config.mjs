@@ -24,6 +24,7 @@ export default defineConfig({
 			editLink: { baseUrl: 'https://github.com/0xPayne/mlp3ds/edit/main/docs/' },
 			lastUpdated: false,
 			plugins: [starlightLinksValidator()],
+			customCss: ['./src/styles/custom.css'],
 			sidebar: [
 				{
 					label: 'Get started',
