@@ -31,7 +31,7 @@ The C code as a string. `export` also prints it.
 | `nn.LeakyReLU` | `mlp_leaky_relu` | `negative_slope` must be 0.01, PyTorch's default. |
 | `nn.Sigmoid` | `mlp_sigmoid` | |
 | `nn.Tanh` | `mlp_tanh` | |
-| `nn.Softmax` | `mlp_softmax` | `dim` must be 1 or -1. |
+| `nn.Softmax` | `mlp_softmax` | `dim` must be 1 or -1. `nn.Softmax()` with no `dim` raises the softmax error below, so write `nn.Softmax(dim=1)`. |
 | `nn.Dropout`, `nn.Identity`, `nn.Flatten` | none | Skipped. |
 
 ### Errors
@@ -42,7 +42,7 @@ The C code as a string. `export` also prints it.
 | `ValueError` | `layer i (...) has no mlp3ds equivalent` | A layer is not in the table above. An empty `nn.Sequential` raises this error too, as layer 0. |
 | `ValueError` | `layer i (...) takes n inputs, but the layer before gives m` | A `Linear` doesn't fit the `Linear` before it. |
 | `ValueError` | `layer i (...): mlp3ds's leaky ReLU has slope 0.01` | A `LeakyReLU` has another slope. |
-| `ValueError` | `layer i (...): mlp3ds's softmax runs over each row, so dim must be 1 or -1` | A `Softmax` runs over another dimension. |
+| `ValueError` | `layer i (...): mlp3ds's softmax runs over each row, so dim must be 1 or -1` | A `Softmax` runs over another dimension, or has no `dim`. |
 | `ValueError` | `the model has no Linear layer, so there are no weights to export` | The model has layers, but none of them is a `Linear`. |
 
 In each message, `i` counts layers from 0. `export` counts each module that has no children, in the order `model.modules()` lists them, so it flattens nested modules and counts skipped layers. The parentheses hold PyTorch's description of the layer.

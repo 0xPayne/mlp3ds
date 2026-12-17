@@ -21,27 +21,32 @@ int mlp_save(const mlp_graph *g, const char *path);
 
 ### Returns
 
-0 on success. -1 if the save buffer can't be allocated, or if the file can't be opened, written, or closed.
+0 on success. -1 if the save buffer can't be allocated, if the file can't be opened, written, or closed, or if the graph has failed.
 
 ### Caveats
 
 - The folder must exist. `mlp_save` doesn't make folders, so a missing folder returns -1.
-- If a write fails partway, an empty or partial file has already replaced the old one. To keep the old file safe, save to a temporary name, then rename it to the real name.
+- If a write fails partway, an empty or partial file has already replaced the old one. To keep the old file safe, save to a temporary name, remove the old file, then rename the new one. The old file is missing between the remove and the rename.
 - It allocates `mlp_save_size(g)` bytes for the length of the call. To save without allocating, use `mlp_save_mem` with your own buffer.
 
 ### Usage
 
 #### Save to the SD card
 
-Make the folders first, with `mkdir` from `<sys/stat.h>`. [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) saves the player's weights this way.
+Make the folders with `mkdir` from `<sys/stat.h>`, as [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) does. Then save to a temporary name, so a failed save leaves the old file whole. Remove the old file before the rename, because a rename onto an existing file can fail on the SD card.
 
 ```c
+#include <stdio.h>
 #include <sys/stat.h>
 
 mkdir("sdmc:/3ds", 0777);
 mkdir("sdmc:/3ds/mygame", 0777);
-if (mlp_save(g, "sdmc:/3ds/mygame/net.mlp3") != 0)
+if (mlp_save(g, "sdmc:/3ds/mygame/net.tmp") != 0) {
     printf("could not save the weights\n");
+} else {
+    remove("sdmc:/3ds/mygame/net.mlp3");
+    rename("sdmc:/3ds/mygame/net.tmp", "sdmc:/3ds/mygame/net.mlp3");
+}
 ```
 
 ## `mlp_load`
@@ -58,7 +63,7 @@ int mlp_load(mlp_graph *g, const char *path);
 
 ### Returns
 
-0 on success. -1 if the read buffer can't be allocated, if the file can't be opened, or if the file fails one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks). [Troubleshooting](/mlp3ds/reference/saving/#mlp_load-returns--1) shows how to find which one.
+0 on success. -1 if the read buffer can't be allocated, if the file can't be opened, if the file fails one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks), or if the graph has failed. [Troubleshooting](/mlp3ds/reference/saving/#mlp_load-returns--1) shows how to find which one.
 
 ### Caveats
 
@@ -92,7 +97,7 @@ size_t mlp_save_size(const mlp_graph *g);
 
 ### Returns
 
-The size of the weight file for this graph. [Weight file format](/mlp3ds/reference/file-format/#size) gives the formula.
+The size of the weight file for this graph, or 0 if the graph has failed. [Weight file format](/mlp3ds/reference/file-format/#size) gives the formula.
 
 ### Caveats
 
@@ -123,7 +128,7 @@ int mlp_save_mem(const mlp_graph *g, void *buf, size_t size);
 
 ### Returns
 
-0 on success. -1 if `size` is less than `mlp_save_size(g)`. On -1, it writes nothing to `buf`.
+0 on success. -1 if `size` is less than `mlp_save_size(g)`, or if the graph has failed. On -1, it writes nothing to `buf`.
 
 ### Caveats
 
@@ -158,7 +163,7 @@ int mlp_load_mem(mlp_graph *g, const void *data, size_t size);
 
 ### Returns
 
-0 on success. -1 if the bytes fail one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks).
+0 on success. -1 if the bytes fail one of the checks in [What loading checks](/mlp3ds/reference/file-format/#what-loading-checks), or if the graph has failed.
 
 ### Caveats
 

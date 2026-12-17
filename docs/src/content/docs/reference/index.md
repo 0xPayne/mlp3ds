@@ -74,9 +74,13 @@ Builders, `mlp_set_batch`, and `mlp_backward` are the only functions that record
 
 ## Troubleshooting
 
-Two pages end with a troubleshooting section, one heading for each symptom:
-
-- [The loss turns into NaN, stays at 0, or stops falling](/mlp3ds/reference/losses/#troubleshooting).
+- [The loss turns into NaN](/mlp3ds/reference/losses/#the-loss-turns-into-nan).
+- [The loss stays at 0](/mlp3ds/reference/losses/#the-loss-stays-at-0).
+- [The loss stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early).
+- [The loss falls, but the network picks the wrong class](/mlp3ds/reference/losses/#the-loss-falls-but-the-network-picks-the-wrong-class).
+- [The loss doesn't change between steps](/mlp3ds/reference/training/#the-loss-doesnt-change-between-steps).
+- [The program crashes in `memcpy(mlp_data(...))`](/mlp3ds/reference/running/#the-program-crashes-in-memcpymlp_data).
+- [The network gives the same answer for every sample](/mlp3ds/reference/running/#the-network-gives-the-same-answer-for-every-sample).
 - [`mlp_load` returns -1](/mlp3ds/reference/saving/#mlp_load-returns--1).
 
 ## Version macros

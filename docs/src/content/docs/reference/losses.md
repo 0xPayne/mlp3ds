@@ -30,7 +30,7 @@ The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss
 
 ### Usage
 
-#### Train a network that picks one of 3 classes
+#### Build a network that picks one of 3 classes
 
 Build the labels as an input with one row per sample and one column per class.
 
@@ -76,7 +76,7 @@ The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean
 
 ### Usage
 
-#### Train a network to find where a ball lands
+#### Build a network that finds where a ball lands
 
 The paddle example reads 2 floats about the ball and gives 1 number, the height where it lands. See [`examples/3ds-paddle/paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c).
 
@@ -92,13 +92,23 @@ int loss = mlp_mse(g, pred, target);
 
 ### The loss turns into NaN
 
-The learning rate is too high for `mlp_sgd`. Each step moves the weights too far, so the loss grows until it reaches `inf` and then turns into `nan`. Every later step gives `nan` too. In tests, this happened with `mlp_sgd` and `mlp_mse`. With `mlp_softmax_xent`, or with `mlp_adam`, a rate that is too high makes the loss grow but stay finite.
+Two causes turn the loss into `nan`.
+
+The first is a learning rate too high for `mlp_sgd`. Each step moves the weights too far, so the loss grows until it reaches `inf` and then turns into `nan`. Every later step gives `nan` too. With `mlp_softmax_xent`, or with `mlp_adam`, a rate that is too high makes the loss grow but stay finite.
 
 Free the graph, build a new one, and train with a rate 10 times lower. With `mlp_sgd`, loading saved weights into the same graph isn't enough, because the velocity it keeps in the graph is `nan` too.
 
+The second is a sample that holds `inf` or `nan`. A sample of all zeros divided by its RMS gives `nan`, for example. [`examples/3ds-gesture/gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) adds `1e-6f` to the RMS before it divides, so the RMS is never 0. Behind an `mlp_relu`, a `nan` can make the loss stop falling instead, because the ReLU turns `nan` into 0. Check the inputs with `isfinite` from `<math.h>` before `mlp_forward`, where `in` is the input's `mlp_data` and the batch holds 16 samples of 60 floats:
+
+```c
+for (int i = 0; i < 16 * 60; i++)
+    if (!isfinite(in[i]))
+        printf("sample %d holds %g\n", i / 60, in[i]);
+```
+
 ### The loss stays at 0
 
-The labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
+This happens only with `mlp_softmax_xent`, and it means the labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
 
 Write a one-hot row for each sample before `mlp_forward`, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.
 
