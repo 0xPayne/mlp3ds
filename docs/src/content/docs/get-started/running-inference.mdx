@@ -32,10 +32,11 @@ You see this:
 
 Each line shows the answer the network picked, then the probability of 0 and the probability of 1. They match what `./xor` printed, because these are the same weights. If you see `could not load xor.mlp3`, run `./xor` in the same folder first.
 
-The program builds the layers from `examples/xor.c` again, with the same calls, in the same order, and with the same sizes. Two things change:
+The program builds the layers from `examples/xor.c` again, with the same calls, in the same order, and with the same sizes. Three things change:
 
 - It leaves out the labels and the loss. They have no weights, and inference doesn't use them.
 - Its input has 1 row in place of 4, so it runs one sample at a time.
+- Its seed is 1 in place of 42. The seed only picks the starting weights, and `mlp_load` replaces every one of them.
 
 Then `mlp_load` replaces every starting weight with a weight from the file, and returns 0 on success.
 
