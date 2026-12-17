@@ -6,7 +6,7 @@ Neural networks for Nintendo 3DS homebrew. mlp3ds is a C99 library that builds m
 
 A network takes a fixed number of floats, such as 60 gyroscope readings or the 784 pixels of a drawing. It gives back a score for each answer you defined, such as each gesture or each digit. You teach it by showing it examples with the right answer.
 
-mlp3ds needs only the C standard library and `libm`. The whole library is 965 lines in six files. Every speed figure below comes from an Old 3DS, the slowest 3DS.
+mlp3ds needs only the C standard library and `libm`. The whole library is under 1,000 lines in six files. Every speed figure below comes from an Old 3DS, the slowest 3DS.
 
 <p align="center">
   <img src="media/gesture.gif" height="320" alt="An Old 3DS recognizing the gestures Shake, Steer, and Nod, then answering Not one I know to a motion it was never taught">
