@@ -25,7 +25,7 @@ static double kb(int rows, int train)
     int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, HIDDEN)), OUTPUTS);
     mlp_softmax(g, logits);
     if (train)
-        mlp_softmax_xent(g, logits, mlp_input(g, rows, OUTPUTS));
+        mlp_softmax_xent(g, logits, mlp_input(g, rows, 1));
     double size = mlp_error(g) ? -1 : mlp_bytes(g) / 1024.0;
     mlp_free(g);
     return size;
@@ -60,7 +60,7 @@ cc -std=c99 -DMLP3DS_NO_TRAINING -Iinclude memory.c src/*.c -lm -o memory && ./m
 For the gesture size, it prints the two numbers from the table in [Speed and memory](/mlp3ds/technical/speed-and-memory/):
 
 ```
-memory to train: 50.0 KB
+memory to train: 49.9 KB
 memory to run: 9.6 KB
 ```
 
@@ -85,7 +85,7 @@ For each network, the bench prints its name and size, then three lines. On an Ol
 gesture 60-32-3
   read        0.082 ms (fastest-slowest)
   step x16    4.0 ms (fastest-slowest)
-  loss first -> last, memory 34.0 KB read, 50.0 KB train
+  loss first -> last, memory 34.0 KB read, 49.9 KB train
 ```
 
 - `read` is one run of the network on one sample. `step x16` is one training step on 16 samples. Each time is the median of 7 rounds, and the fastest and slowest round follow in parentheses. The bench prints each time to 4 decimals.

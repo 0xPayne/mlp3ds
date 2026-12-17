@@ -6,7 +6,7 @@ int main(void)
 {
     mlp_graph *g = mlp_new(42);                      /* seed for weight init */
     int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 floats each */
-    int y = mlp_input(g, 4, 2);                      /* one-hot labels */
+    int y = mlp_input(g, 4, 1);                      /* the right answer for each */
     int hidden = mlp_relu(g, mlp_dense(g, x, 8));
     int logits = mlp_dense(g, hidden, 2);
     int probs = mlp_softmax(g, logits);
@@ -18,7 +18,7 @@ int main(void)
     }
 
     const float in[]  = { 0, 0,  0, 1,  1, 0,  1, 1 };
-    const float out[] = { 1, 0,  0, 1,  0, 1,  1, 0 };   /* XOR, one-hot */
+    const float out[] = { 0, 1, 1, 0 };              /* XOR */
     memcpy(mlp_data(g, x), in, sizeof in);
     memcpy(mlp_data(g, y), out, sizeof out);
 

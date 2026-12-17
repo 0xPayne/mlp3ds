@@ -33,22 +33,12 @@ static void randomize(mlp_graph *g, int node)
         v[i] = uniform(0.1f, 1.0f) * (uniform(0, 1) < 0.5f ? -1 : 1);
 }
 
-static void one_hot(mlp_graph *g, int labels, const int *classes)
+/* A labels input of `rows` samples, the class of sample i being i % classes. */
+static int labels_for(mlp_graph *g, int rows, int classes)
 {
-    float *y = mlp_data(g, labels);
-    int cols = mlp_cols(g, labels);
-    memset(y, 0, mlp_rows(g, labels) * cols * sizeof(float));
-    for (int i = 0; i < mlp_rows(g, labels); i++)
-        y[i * cols + classes[i]] = 1.0f;
-}
-
-static int labels_for(mlp_graph *g, int rows, int cols)
-{
-    int y = mlp_input(g, rows, cols);
-    int classes[16];
-    for (int i = 0; i < rows; i++)
-        classes[i] = i % cols;
-    one_hot(g, y, classes);
+    int y = mlp_input(g, rows, 1);
+    for (int i = 0; i < rows && !mlp_error(g); i++)
+        mlp_data(g, y)[i] = (float)(i % classes);
     return y;
 }
 
@@ -254,6 +244,33 @@ static void test_grad_mlp(void)
     mlp_free(g);
 }
 
+/* Labels are one class per row. Anything else fails the graph. */
+static void test_softmax_xent_labels(void)
+{
+    mlp_graph *g = mlp_new(1);
+    int logits = mlp_input(g, 2, 4), y = mlp_input(g, 2, 1);
+    int loss = mlp_softmax_xent(g, logits, y);
+    mlp_forward(g, loss);
+    CHECK(fabsf(mlp_data(g, loss)[0] - logf(4)) < 1e-6f);
+    mlp_free(g);
+
+    g = mlp_new(1);
+    CHECK(mlp_softmax_xent(g, mlp_input(g, 2, 4), mlp_input(g, 2, 4)) == -1);
+    CHECK(mlp_error(g) && strstr(mlp_error(g), "labels need 1 column"));
+    mlp_free(g);
+
+    const float bad[] = { 4, -1, 1.5f, NAN };
+    for (int i = 0; i < 4; i++) {
+        g = mlp_new(1);
+        logits = mlp_input(g, 1, 4), y = mlp_input(g, 1, 1);
+        loss = mlp_softmax_xent(g, logits, y);
+        mlp_data(g, y)[0] = bad[i];
+        mlp_forward(g, loss);
+        CHECK(mlp_error(g) && strstr(mlp_error(g), "a label is not a class"));
+        mlp_free(g);
+    }
+}
+
 static void test_mse(void)
 {
     mlp_graph *g = mlp_new(1);
@@ -335,14 +352,14 @@ static void test_learns_xor(void)
 {
     mlp_graph *g = mlp_new(3);
     int x = mlp_input(g, 4, 2);
-    int y = mlp_input(g, 4, 2);
+    int y = mlp_input(g, 4, 1);
     int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 8)), 2);
     int probs = mlp_softmax(g, logits);
     int loss = mlp_softmax_xent(g, logits, y);
     const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
-    const int out[] = { 0, 1, 1, 0 };
+    const float out[] = { 0, 1, 1, 0 };
     memcpy(mlp_data(g, x), in, sizeof in);
-    one_hot(g, y, out);
+    memcpy(mlp_data(g, y), out, sizeof out);
 
     for (int step = 0; step < 2000; step++) {
         mlp_forward(g, loss);
@@ -352,7 +369,7 @@ static void test_learns_xor(void)
     mlp_forward(g, loss);
     CHECK(mlp_data(g, loss)[0] < 0.01f);
     for (int i = 0; i < 4; i++)
-        CHECK(mlp_data(g, probs)[i * 2 + out[i]] > 0.5f);
+        CHECK(mlp_argmax(g, probs, i) == (int)out[i]);
     mlp_free(g);
 }
 
@@ -526,13 +543,13 @@ static void test_adam_learns_xor(void)
 {
     for (int a = 0; a < ACTIVATIONS; a++) {
         mlp_graph *g = mlp_new(3);
-        int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 2);
+        int x = mlp_input(g, 4, 2), y = mlp_input(g, 4, 1);
         int hidden = activations[a](g, mlp_dense(g, x, 8));
         int loss = mlp_softmax_xent(g, mlp_dense(g, hidden, 2), y);
         const float in[] = { 0, 0, 0, 1, 1, 0, 1, 1 };
-        const int out[] = { 0, 1, 1, 0 };
+        const float out[] = { 0, 1, 1, 0 };
         memcpy(mlp_data(g, x), in, sizeof in);
-        one_hot(g, y, out);
+        memcpy(mlp_data(g, y), out, sizeof out);
         for (int step = 0; step < 500; step++) {
             mlp_forward(g, loss);
             mlp_backward(g, loss);
@@ -565,6 +582,7 @@ int main(void)
     test_grad_activations();
     test_grad_softmax();
     test_grad_mlp();
+    test_softmax_xent_labels();
     test_mse();
     test_mse_learns_line();
     test_set_batch();

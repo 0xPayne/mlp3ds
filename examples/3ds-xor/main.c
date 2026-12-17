@@ -14,7 +14,7 @@ static void train_xor(void)
 {
     mlp_graph *g = mlp_new(42);
     int x = mlp_input(g, 4, 2);
-    int y = mlp_input(g, 4, 2);
+    int y = mlp_input(g, 4, 1);
     int logits = mlp_dense(g, mlp_tanh(g, mlp_dense(g, x, 8)), 2);
     int probs = mlp_softmax(g, logits);
     int loss = mlp_softmax_xent(g, logits, y);
@@ -25,7 +25,7 @@ static void train_xor(void)
     }
 
     const float in[]  = { 0, 0,  0, 1,  1, 0,  1, 1 };
-    const float out[] = { 1, 0,  0, 1,  0, 1,  1, 0 };
+    const float out[] = { 0, 1, 1, 0 };
     memcpy(mlp_data(g, x), in, sizeof in);
     memcpy(mlp_data(g, y), out, sizeof out);
 

@@ -10,7 +10,7 @@ digits_net digits_build(mlp_graph *g, int batch)
     digits_net net;
     net.batch = batch;
     net.x = mlp_input(g, batch, DIGITS_PIXELS);
-    net.y = mlp_input(g, batch, DIGITS_CLASSES);
+    net.y = mlp_input(g, batch, 1);
     int hidden = mlp_relu(g, mlp_dense(g, net.x, DIGITS_HIDDEN));
     int logits = mlp_dense(g, hidden, DIGITS_CLASSES);
     net.probs = mlp_softmax(g, logits);
@@ -151,12 +151,11 @@ void digits_fill(mlp_graph *g, digits_net net, const digits_set *set,
 {
     float *x = mlp_data(g, net.x), *y = mlp_data(g, net.y);
     mlp_set_batch(g, n);
-    memset(y, 0, (size_t)n * DIGITS_CLASSES * sizeof(float));
     for (int i = 0; i < n; i++) {
         const uint8_t *img = set->images + (size_t)order[i] * DIGITS_PIXELS;
         for (int p = 0; p < DIGITS_PIXELS; p++)
             x[i * DIGITS_PIXELS + p] = img[p] * (1.0f / 255.0f);
-        y[i * DIGITS_CLASSES + set->labels[order[i]]] = 1.0f;
+        y[i] = set->labels[order[i]];
     }
 }
 

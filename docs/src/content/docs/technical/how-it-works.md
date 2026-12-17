@@ -32,7 +32,7 @@ The 42 is the seed for the random starting weights. [`mlp_new`](/mlp3ds/referenc
 | Id | Node | Added by | Rows x columns |
 |---|---|---|---|
 | 0 | `x`, the inputs | `mlp_input` | 4 x 2 |
-| 1 | `y`, the labels, which are the right answers | `mlp_input` | 4 x 2 |
+| 1 | `y`, the labels, which are the right answers | `mlp_input` | 4 x 1 |
 | 2 | weights, one row per input and one column per unit | `mlp_dense` | 2 x 8 |
 | 3 | bias, one per unit | `mlp_dense` | 1 x 8 |
 | 4 | matrix multiply of nodes 0 and 2 | `mlp_dense` | 4 x 8 |
@@ -87,7 +87,7 @@ int main(void)
 {
     mlp_graph *g = mlp_new(42);
     int x = mlp_input(g, 4, 2);
-    int y = mlp_input(g, 4, 2);
+    int y = mlp_input(g, 4, 1);
     int hidden = mlp_relu(g, mlp_dense(g, x, 8));
     int logits = mlp_dense(g, hidden, 2);
     mlp_softmax(g, logits);
@@ -95,7 +95,7 @@ int main(void)
     if (mlp_error(g))
         return 1;
     const float in[]  = { 0, 0,  0, 1,  1, 0,  1, 1 };
-    const float out[] = { 1, 0,  0, 1,  0, 1,  1, 0 };
+    const float out[] = { 0, 1, 1, 0 };
     memcpy(mlp_data(g, x), in, sizeof in);
     memcpy(mlp_data(g, y), out, sizeof out);
 
@@ -167,7 +167,7 @@ A game has no good way to handle `malloc` failing halfway through a frame. With 
 
 A builder that fails, for example on shapes that don't match, doesn't stop your program. It stores an error message in the graph and returns -1. Every later builder then returns -1, and `mlp_forward`, `mlp_backward`, and the optimizers do nothing. Later failures don't replace the message.
 
-The message is a fixed string that says what went wrong in the first call that failed. An example is "softmax_xent: logits and labels differ in shape". The message doesn't give the line. Because the first message stays, you can check once. Call `mlp_error` after the last builder, instead of after every line. `mlp_new` follows the same rule. If it can't allocate, it returns a graph that has already failed with "out of memory", so the same check catches that too. [Your first network](/mlp3ds/get-started/first-network/) shows the check.
+The message is a fixed string that says what went wrong in the first call that failed. An example is "softmax_xent: labels need 1 column and the same rows as logits". The message doesn't give the line. Because the first message stays, you can check once. Call `mlp_error` after the last builder, instead of after every line. `mlp_new` follows the same rule. If it can't allocate, it returns a graph that has already failed with "out of memory", so the same check catches that too. [Your first network](/mlp3ds/get-started/first-network/) shows the check.
 
 ## Recap
 

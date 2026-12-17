@@ -45,10 +45,10 @@ static job build(const net *n, int rows, int train)
     int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, n->hidden)), n->out);
     int top = mlp_softmax(g, logits);
     if (train) {
-        int y = mlp_input(g, rows, n->out);
+        int y = mlp_input(g, rows, 1);
         top = mlp_softmax_xent(g, logits, y);
         for (int i = 0; i < rows; i++)
-            mlp_data(g, y)[i * n->out + rand() % n->out] = 1;
+            mlp_data(g, y)[i] = rand() % n->out;
     }
     for (int i = 0; i < rows * n->in && !mlp_error(g); i++)
         mlp_data(g, x)[i] = uniform();

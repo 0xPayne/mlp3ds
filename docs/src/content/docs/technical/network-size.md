@@ -94,7 +94,6 @@ Save this as `sizes.c` in a clone of mlp3ds. Run `./tools/fetch_mnist.sh` first 
 
 ```c
 #include <stdio.h>
-#include <string.h>
 #include "mlp3ds.h"
 
 #define BATCH 32
@@ -129,11 +128,10 @@ static unsigned next(void)
 static void fill(mlp_graph *g, int x, int y, const int *pick, int n)
 {
     mlp_set_batch(g, n);
-    memset(mlp_data(g, y), 0, n * 10 * sizeof(float));
     for (int i = 0; i < n; i++) {
         for (int p = 0; p < 784; p++)
             mlp_data(g, x)[i * 784 + p] = pixels[pick[i]][p] / 255.0f;
-        mlp_data(g, y)[i * 10 + digit[pick[i]]] = 1;
+        mlp_data(g, y)[i] = digit[pick[i]];
     }
 }
 
@@ -158,7 +156,7 @@ static void run(int samples, int hidden, int steps, float rate)
 {
     mlp_graph *g = mlp_new(1);
     int x = mlp_input(g, BATCH, 784);
-    int y = mlp_input(g, BATCH, 10);
+    int y = mlp_input(g, BATCH, 1);
     int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, hidden)), 10);
     int probs = mlp_softmax(g, logits);
     int loss = mlp_softmax_xent(g, logits, y);

@@ -65,10 +65,10 @@ Change `step < 0` back to `step < 500`.
 
 ## Step 2: Change the labels
 
-Each pair of numbers in `out` is the label for one sample. `1, 0` means the answer is 0, and `0, 1` means the answer is 1. Change the last pair, the label for 1 xor 1, from `1, 0` to `0, 1`:
+Each number in `out` is the label for one sample, the right answer. Change the last one, the label for 1 xor 1, from `0` to `1`:
 
 ```c
-const float out[] = { 1, 0,  0, 1,  0, 1,  0, 1 };
+const float out[] = { 0, 1, 1, 1 };
 ```
 
 Compile and run it:
@@ -88,7 +88,7 @@ You see this:
 
 The program still prints `xor`, but the network now computes OR, which gives 1 when either input is 1. The labels are the only place the program says what to compute.
 
-Change the last pair back to `1, 0`.
+Change the last label back to `0`.
 
 ## Step 3: Give the hidden layer one number
 

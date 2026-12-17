@@ -43,7 +43,7 @@ Add `main` to the end of `my_rings.c`. It makes the samples and builds the netwo
 
 Then close `main` with a `}` on the last line.
 
-These are the same pieces as in [Your first network](/mlp3ds/get-started/first-network/#the-program), with bigger sizes. `x` holds 32 samples of 2 floats. `y` holds their labels, 3 floats each, one for each answer. The hidden layer has 16 numbers, and the last layer gives one logit for each answer.
+These are the same pieces as in [Your first network](/mlp3ds/get-started/first-network/#the-program), with bigger sizes. `x` holds 32 samples of 2 floats. `y` holds their labels, one float each, the number of the right answer. The hidden layer has 16 numbers, and the last layer gives one logit for each answer.
 
 If a size is wrong, every call after it does nothing, and `mlp_error` returns a message. You check it once, after the last layer. Compile and run the program:
 
@@ -51,25 +51,24 @@ If a size is wrong, every call after it does nothing, and `mlp_error` returns a 
 cc -std=c99 -Iinclude my_rings.c src/*.c -lm -o my_rings && ./my_rings
 ```
 
-It prints nothing, because nothing went wrong. To see an error, change `mlp_input(g, BATCH, ANSWERS)` to `mlp_input(g, BATCH, 4)`, and run it again:
+It prints nothing, because nothing went wrong. To see an error, change `mlp_input(g, BATCH, 1)` to `mlp_input(g, BATCH, ANSWERS)`, and run it again:
 
 ```
-softmax_xent: logits and labels differ in shape
+softmax_xent: labels need 1 column and the same rows as logits
 ```
 
-The labels have 4 columns, and the logits have 3. Change the `4` back to `ANSWERS`.
+Each label is one number, so the labels need 1 column. Change `ANSWERS` back to `1`.
 
 ## Step 3: Train it
 
 Add the training loop before the last `}` of `main`:
 
-<Code code={part(rings, 'for (int step = 0; step < 3000', 16)} lang="c" title="my_rings.c" />
+<Code code={part(rings, 'for (int step = 0; step < 3000', 15)} lang="c" title="my_rings.c" />
 
 Each pass through the loop is one training step. A training step uses a batch, here `BATCH`, 32 samples:
 
-1. `mlp_data` gives the floats of `x` and `y`. The loop copies the next 32 samples into `x`.
-2. The labels are one-hot. Each sample gets 3 floats, with 1 in the column of its answer and 0 in the others. `memset` sets them all to 0, and the loop sets each 1.
-3. `mlp_forward` computes the loss. `mlp_backward` finds which way to move each weight. `mlp_adam` moves them.
+1. `mlp_data` gives the floats of `x` and `y`. The loop copies the next 32 samples into `x`, and their answers into `y`.
+2. `mlp_forward` computes the loss. `mlp_backward` finds which way to move each weight. `mlp_adam` moves them.
 
 After the last training sample, the loop starts again from the first. A step costs the same with 1,024 samples or a million.
 
@@ -157,9 +156,9 @@ step 2500  loss 0.192
 249 of 256 test samples right
 ```
 
-`ANSWERS` sets the columns of `y` and of the last layer, so each label is now 4 floats. The first loss is 1.455 in place of 1.059, because the untrained network spreads its guesses over 4 answers. Change both lines back.
+`ANSWERS` sets the columns of the last layer, so the network now gives 4 logits, and a label can be 3. The first loss is 1.455 in place of 1.059, because the untrained network spreads its guesses over 4 answers. Change both lines back.
 
-To train a network that gives a number, such as where a ball lands, put the numbers in the labels. Then use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of `mlp_softmax_xent`.
+To train a network that gives a number, such as where a ball lands, use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of `mlp_softmax_xent`. Its targets hold the right numbers.
 
 ## Try large inputs
 

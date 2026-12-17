@@ -9,7 +9,7 @@ Every time on this page comes from an Old 3DS, the slowest 3DS. It has a 268 MHz
 
 | Network | Run one sample | Train on 16 samples | Memory to run | Memory to train |
 |---|---|---|---|---|
-| XOR 2-8-2 | 0.009 ms | 0.30 ms | 1.2 KB | 5.3 KB |
+| XOR 2-8-2 | 0.009 ms | 0.30 ms | 1.2 KB | 5.2 KB |
 | Gestures 60-32-3 | 0.082 ms | 4.0 ms | 9.6 KB | 50 KB |
 | Digits 784-128-10 | 5.2 ms | 152 ms | 403 KB | 1,692 KB |
 

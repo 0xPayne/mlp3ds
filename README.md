@@ -39,7 +39,7 @@ int main(void)
 {
     mlp_graph *g = mlp_new(42);                      /* seed for weight init */
     int x = mlp_input(g, 4, 2);                      /* 4 samples, 2 floats each */
-    int y = mlp_input(g, 4, 2);                      /* one-hot labels */
+    int y = mlp_input(g, 4, 1);                      /* the right answer for each */
     int hidden = mlp_relu(g, mlp_dense(g, x, 8));
     int logits = mlp_dense(g, hidden, 2);
     int probs = mlp_softmax(g, logits);
@@ -51,7 +51,7 @@ int main(void)
     }
 
     const float in[]  = { 0, 0,  0, 1,  1, 0,  1, 1 };
-    const float out[] = { 1, 0,  0, 1,  0, 1,  1, 0 };   /* XOR, one-hot */
+    const float out[] = { 0, 1, 1, 0 };              /* XOR */
     memcpy(mlp_data(g, x), in, sizeof in);
     memcpy(mlp_data(g, y), out, sizeof out);
 
@@ -79,7 +79,7 @@ int main(void)
 1 xor 1 = 0  (probability 1.000)
 ```
 
-Each builder, such as `mlp_dense` or `mlp_relu`, adds a step to the network and returns its id as an `int`. You pass that id to later calls. A label is one-hot. It has one float per answer, with 1 for the right answer and 0 for the others. `logits` holds the raw scores, `probs` turns them into probabilities that add up to 1, and `loss` measures how wrong the scores are.
+Each builder, such as `mlp_dense` or `mlp_relu`, adds a step to the network and returns its id as an `int`. You pass that id to later calls. A label is the number of the right answer, such as 0 or 1. `logits` holds the raw scores, `probs` turns them into probabilities that add up to 1, and `loss` measures how wrong the scores are.
 
 A failed call stores its error in the graph, and every later call does nothing. So check `mlp_error` once, after you build.
 
@@ -114,7 +114,7 @@ Copy `include/mlp3ds.h` and `src/` into a devkitPro 3DS template, or install the
 
 | Network | Run one sample | Train on 16 samples | Memory to run | Memory to train |
 |---|---|---|---|---|
-| XOR 2-8-2 | 0.009 ms | 0.30 ms | 1.2 KB | 5.3 KB |
+| XOR 2-8-2 | 0.009 ms | 0.30 ms | 1.2 KB | 5.2 KB |
 | Gestures 60-32-3 | 0.082 ms | 4.0 ms | 9.6 KB | 50 KB |
 | Digits 784-128-10 | 5.2 ms | 152 ms | 403 KB | 1,692 KB |
 

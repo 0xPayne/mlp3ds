@@ -30,7 +30,7 @@ A training step fills the input of `train` with 16 samples picked at random. It 
 
 <Code code={excerpt(gestureC, 'float gesture_train_step(')} lang="c" title="examples/3ds-gesture/gesture.c" />
 
-Each of the 16 rows picks a sample at random. The gesture app trims the sample's recording and resamples it into the row. Each row of `y` gets a 1 in the column of the sample's answer and 0 elsewhere. `mlp_adam` uses a learning rate of 0.01, and the function returns the loss.
+Each of the 16 rows picks a sample at random. The gesture app trims the sample's recording and resamples it into the row. Each row of `y` gets the sample's answer. `mlp_adam` uses a learning rate of 0.01, and the function returns the loss.
 
 The version below is for samples that already hold their floats. It copies each sample's floats into its row, in place of the trim and the resample. Add it to your game, and change `in` and `CLASSES` to fit your input:
 
@@ -55,11 +55,10 @@ static mlp_graph *infer;                   /* 1 sample, run by the main loop */
 static float train_step(const sample *s, int count)
 {
     float *x = mlp_data(train, train_x), *y = mlp_data(train, train_y);
-    memset(y, 0, BATCH * CLASSES * sizeof(float));
     for (int b = 0; b < BATCH; b++) {
         const sample *e = &s[rand() % count];
         memcpy(x + b * 2, e->in, sizeof e->in);
-        y[b * CLASSES + e->label] = 1.0f;
+        y[b] = e->label;
     }
     mlp_forward(train, train_loss);
     mlp_backward(train, train_loss);
