@@ -182,4 +182,6 @@ Two causes keep the loss at the same value.
 
 The first is a loop without `mlp_backward`. The gradients then stay at zero, and `mlp_adam` and `mlp_sgd` move no weight. Call `mlp_forward`, `mlp_backward`, and the optimizer in every step, as in [Run training steps](/mlp3ds/reference/training/#run-training-steps).
 
-The second is a first layer whose `mlp_relu` gives 0 for every sample. No gradient passes back through a ReLU that gives 0, so the layers before it stop training. The loss stops changing once the layers after the ReLU settle. The [`mlp_grad` usage](/mlp3ds/reference/training/#check-that-the-gradient-reaches-the-first-layer) prints a sum of 0 in this case. [The loss stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early) on the Losses page says what to change.
+The second is a graph that failed during training, for example from `mlp_set_batch(g, 0)` or `mlp_backward` on a node that is not 1x1, such as `probs`. After a failure, `mlp_forward`, `mlp_backward`, and the optimizers do nothing, so the loss you print keeps its last value. Print `mlp_error(g)` in the loop to see the message.
+
+If the loss still changes but stops falling, see [The loss stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early).

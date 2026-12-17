@@ -108,7 +108,9 @@ for (int i = 0; i < 16 * 60; i++)
 
 ### The loss stays at 0
 
-This happens only with `mlp_softmax_xent`, and it means the labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
+Two causes give a loss that reads 0 on every step. The first is a graph that failed before the first `mlp_forward`. A failed graph runs nothing, and a loss node starts at zero. Print `mlp_error(g)` to see why it failed.
+
+The second happens only with `mlp_softmax_xent`, and it means the labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
 
 Write a one-hot row for each sample before `mlp_forward`, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.
 

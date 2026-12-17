@@ -102,7 +102,7 @@ int mlp_tanh(mlp_graph *g, int x);
 | `mlp_sigmoid` | `1 / (1 + e^-x)` | 0 to 1, ends included |
 | `mlp_tanh` | `tanh(x)` | -1 to 1, ends included |
 
-The ranges include their ends because float32 rounds. `mlp_sigmoid` gives exactly 1 at `x` = 20, and exactly 0 below about `x` = -88. `mlp_tanh` gives exactly 1 and -1 at plus and minus 10.
+The ranges include their ends because float32 rounds. On a PC, `mlp_sigmoid` gives exactly 1 from about `x` = 17, and exactly 0 below about `x` = -88.7. `mlp_tanh` gives exactly 1 and -1 from about plus and minus 9.5. The 3DS math library may round at slightly different points.
 
 ### Parameters
 
