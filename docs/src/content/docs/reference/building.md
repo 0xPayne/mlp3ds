@@ -46,7 +46,7 @@ Labels are an input too. Give them the same rows as the samples, one label for e
 
 ```c
 int x = mlp_input(g, 16, 60);   /* 16 samples of 60 floats */
-int y = mlp_input(g, 16, 3);    /* a one-hot label for each, 3 classes */
+int y = mlp_input(g, 16, 1);    /* the class of each, 0 to 2 */
 ```
 
 ## `mlp_dense`

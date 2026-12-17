@@ -1,5 +1,4 @@
 #include <math.h>
-#include <string.h>
 
 #include "gesture.h"
 
@@ -12,7 +11,7 @@ int gesture_net_build(gesture_net *net, int batch, uint32_t seed)
     net->g = g;
     net->batch = batch;
     net->x = mlp_input(g, batch, GESTURE_FEATURES);
-    net->y = mlp_input(g, batch, GESTURE_CLASSES);
+    net->y = mlp_input(g, batch, 1);
     int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, net->x, HIDDEN)), GESTURE_CLASSES);
     net->probs = mlp_softmax(g, logits);
     net->loss = mlp_softmax_xent(g, logits, net->y);
@@ -120,7 +119,6 @@ float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
                          uint32_t *rng)
 {
     float *x = mlp_data(net->g, net->x), *y = mlp_data(net->g, net->y);
-    memset(y, 0, (size_t)net->batch * GESTURE_CLASSES * sizeof(float));
     for (int b = 0; b < net->batch; b++) {
         const gesture_example *e = &ex[next(rng) % count];
         int start, end;
@@ -129,7 +127,7 @@ float gesture_train_step(gesture_net *net, const gesture_example *ex, int count,
         start += next(rng) % trim;
         end -= next(rng) % trim;
         resample(e, start, end, x + b * GESTURE_FEATURES);
-        y[b * GESTURE_CLASSES + e->label] = 1.0f;
+        y[b] = e->label;
     }
     mlp_forward(net->g, net->loss);
     mlp_backward(net->g, net->loss);

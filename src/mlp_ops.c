@@ -255,18 +255,17 @@ static void softmax_backward(mlp_graph *g, mlp_node *y)
 }
 
 /*
- * softmax_xent: mean cross-entropy between softmax(logits) and labels.
- * Labels are one probability distribution per row, usually one-hot.
- * Fusing the two ops makes the gradient p - y and avoids log(0).
+ * softmax_xent: mean cross-entropy between softmax(logits) and the class in
+ * each row of labels. Fusing the two ops makes the gradient p - onehot and
+ * avoids log(0).
  */
 
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels)
 {
     if (!check_inputs(g, logits, labels))
         return -1;
-    if (NODE(logits)->cap != NODE(labels)->cap
-            || NODE(logits)->cols != NODE(labels)->cols)
-        return mlp__fail(g, "softmax_xent: logits and labels differ in shape");
+    if (NODE(logits)->cap != NODE(labels)->cap || NODE(labels)->cols != 1)
+        return mlp__fail(g, "softmax_xent: labels need 1 column and the same rows as logits");
     return mlp__push(g, OP_SOFTMAX_XENT, logits, labels, 1, 1);
 }
 
@@ -277,10 +276,13 @@ static void softmax_xent_forward(mlp_graph *g, mlp_node *loss)
     float total = 0.0f;
 
     for (int i = 0; i < x->rows; i++) {
-        const float *xr = x->val + i * n, *yr = y->val + i * n;
-        float log_sum = log_sum_exp(xr, n);
-        for (int j = 0; j < n; j++)
-            total -= yr[j] * (xr[j] - log_sum);
+        float label = y->val[i];
+        if (!(label >= 0 && label < n && label == (int)label)) {   /* NaN fails too */
+            mlp__fail(g, "softmax_xent: a label is not a class");
+            return;
+        }
+        const float *xr = x->val + i * n;
+        total -= xr[(int)label] - log_sum_exp(xr, n);
     }
     loss->val[0] = total / x->rows;
 }
@@ -295,10 +297,11 @@ static void softmax_xent_backward(mlp_graph *g, mlp_node *loss)
     if (!x->grad)
         return;
     for (int i = 0; i < x->rows; i++) {
-        const float *xr = x->val + i * n, *yr = y->val + i * n;
+        const float *xr = x->val + i * n;
+        int label = (int)y->val[i];
         float log_sum = log_sum_exp(xr, n);
         for (int j = 0; j < n; j++)
-            x->grad[i * n + j] += scale * (expf(xr[j] - log_sum) - yr[j]);
+            x->grad[i * n + j] += scale * (expf(xr[j] - log_sum) - (j == label));
     }
 }
 

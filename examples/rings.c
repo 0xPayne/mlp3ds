@@ -37,7 +37,7 @@ int main(void)
 
     mlp_graph *g = mlp_new(1);
     int x = mlp_input(g, BATCH, 2);
-    int y = mlp_input(g, BATCH, ANSWERS);
+    int y = mlp_input(g, BATCH, 1);
     int hidden = mlp_relu(g, mlp_dense(g, x, 16));
     int logits = mlp_dense(g, hidden, ANSWERS);
     int probs = mlp_softmax(g, logits);
@@ -49,14 +49,13 @@ int main(void)
     }
 
     for (int step = 0; step < 3000; step++) {
-        /* Copy the next BATCH samples and their one-hot labels in. */
+        /* Copy the next BATCH samples and their answers in. */
         float *in = mlp_data(g, x), *label = mlp_data(g, y);
-        memset(label, 0, BATCH * ANSWERS * sizeof(float));
         for (int i = 0; i < BATCH; i++) {
             int s = (step * BATCH + i) % TRAIN;
             in[2 * i] = points[s][0];
             in[2 * i + 1] = points[s][1];
-            label[ANSWERS * i + rings[s]] = 1;
+            label[i] = rings[s];
         }
         mlp_forward(g, loss);
         mlp_backward(g, loss);

@@ -15,7 +15,7 @@
 #define DIGITS_HIDDEN  128
 
 typedef struct {
-    int x, y;           /* inputs: pixels in [0, 1], one-hot labels */
+    int x, y;           /* inputs: pixels in [0, 1], each digit's class */
     int probs, loss;
     int batch;          /* rows the inputs were built with */
 } digits_net;

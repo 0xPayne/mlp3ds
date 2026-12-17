@@ -16,7 +16,7 @@ int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 ### Parameters
 
 - `logits`: The raw outputs before softmax, one row per sample and one column per class. It is usually the last `mlp_dense`.
-- `labels`: The right answers, the same shape as `logits`, usually an input. Each row is one-hot, with 1 in the column of the right class and 0 elsewhere. Any row of probabilities that sums to 1 also works.
+- `labels`: The right answers, usually an input with 1 column and one row per sample. Each row holds the class of its sample, a whole number from 0 to the number of classes minus 1.
 
 ### Returns
 
@@ -24,7 +24,8 @@ The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_d
 
 ### Caveats
 
-- `labels` must be built with the same rows and columns as `logits`. Otherwise the graph fails with `"softmax_xent: logits and labels differ in shape"`.
+- `labels` must have 1 column and the same rows as `logits`. Otherwise the graph fails with `"softmax_xent: labels need 1 column and the same rows as logits"`.
+- Each label must be a class. A label below 0, at or above the number of classes, or between two whole numbers fails the graph in `mlp_forward` with `"softmax_xent: a label is not a class"`.
 - Pass the logits, not an `mlp_softmax` node. The loss applies softmax itself, so a softmax node gets softmax twice and the loss [stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early).
 - The average covers the rows in use. After `mlp_set_batch(g, n)`, only the first `n` samples count.
 
@@ -32,24 +33,23 @@ The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_d
 
 #### Build a network that picks one of 3 classes
 
-Build the labels as an input with one row per sample and one column per class.
+Build the labels as an input with one row per sample and 1 column.
 
 ```c
 int x = mlp_input(g, 16, 60);
-int y = mlp_input(g, 16, 3);
+int y = mlp_input(g, 16, 1);
 int logits = mlp_dense(g, mlp_relu(g, mlp_dense(g, x, 32)), 3);
 int loss = mlp_softmax_xent(g, logits, y);
 ```
 
-#### Write one-hot labels
+#### Write the labels
 
-Zero the labels, then put a 1 in the column of each sample's class, where `classes[i]` is the class of sample `i`.
+Write the class of each sample into its row, where `classes[i]` is the class of sample `i`.
 
 ```c
 float *labels = mlp_data(g, y);
-memset(labels, 0, 16 * 3 * sizeof(float));
 for (int i = 0; i < 16; i++)
-    labels[i * 3 + classes[i]] = 1.0f;
+    labels[i] = classes[i];
 ```
 
 ## `mlp_mse`
@@ -110,11 +110,7 @@ One training step on such a sample puts `nan` into the weights. After that, the 
 
 ### The loss stays at 0
 
-Two causes give a loss that reads 0 on every step. The first is a graph that failed before the first `mlp_forward`. A failed graph runs nothing, and a loss node starts at zero. Print `mlp_error(g)` to see why it failed.
-
-The second happens only with `mlp_softmax_xent`, and it means the labels are all zero. A row of zero labels gives a loss of 0 whatever the network outputs, so training has nothing to make smaller. Labels are an input, and an input starts at zero, so you get this when you never write the labels.
-
-Write a one-hot row for each sample before `mlp_forward`, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.
+A loss that reads 0 on every step, or stops changing from one step to the next, comes from a failed graph. A failed graph runs nothing, and a loss node keeps its last value, which starts at zero. Print `mlp_error(g)` to see why it failed. If it says `softmax_xent: a label is not a class`, one of the labels you wrote is not a whole number from 0 to the number of classes minus 1.
 
 ### The loss stops falling early
 
@@ -128,6 +124,6 @@ The third is a sample that holds `nan`, in a network whose first hidden layer is
 
 ### The loss falls, but the network picks the wrong class
 
-The labels hold class numbers, not one-hot rows. A line such as `labels[i * 3] = classes[i]` writes the class number into column 0. Each sample of class 0 then gets a row of zeros, and every other sample points at column 0. The loss falls close to 0 while `mlp_argmax` gets most samples wrong.
+The labels were never written. An input starts at zero, so every label says class 0. The loss falls as the network learns to pick class 0 for every sample.
 
-Write a 1 in the column of each sample's class, as [Write one-hot labels](/mlp3ds/reference/losses/#write-one-hot-labels) does.
+Write the class of each sample into its row before `mlp_forward`, as [Write the labels](/mlp3ds/reference/losses/#write-the-labels) does.
