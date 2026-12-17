@@ -85,7 +85,7 @@ const char *mlp_error(const mlp_graph *g);
 | `shape must be at least 1x1` | `mlp_input` or `mlp_param` got `rows` or `cols` below 1, or `mlp_dense` got `units` below 1. |
 | `invalid node id` | A builder got a node id that the graph doesn't have, such as -1. |
 | `softmax_xent: labels need 1 column and the same rows as logits` | In `mlp_softmax_xent`, the labels have more than 1 column, or different rows from the logits. |
-| `softmax_xent: a label is not a class` | `mlp_forward` reached `mlp_softmax_xent`, and a label was not a whole number from 0 to the classes minus 1. |
+| `softmax_xent: a label is not a class` | `mlp_forward` reached `mlp_softmax_xent`, and a label was not a whole number from 0 to the number of classes minus 1. |
 | `mse: pred and target differ in shape` | In `mlp_mse`, the prediction and the target have different rows or columns. |
 | `matmul: inner dimensions differ` | In `mlp_matmul`, the columns of `a` differ from the rows of `b`. |
 | `add_bias: bias must be 1 x cols(x)` | In `mlp_add_bias`, the bias is not 1 row by the columns of `x`. |

@@ -46,8 +46,9 @@ int mlp_tanh(mlp_graph *g, int x);
 /* Each row turned into probabilities that sum to 1. */
 int mlp_softmax(mlp_graph *g, int x);
 /* Mean cross-entropy of softmax(logits) against labels, for picking a class.
- * labels has 1 column: each row holds its sample's class, 0 to cols - 1.
- * A label that is not a class fails the graph. A 1x1 node. */
+ * labels has 1 column: each row holds its sample's class, 0 to
+ * mlp_cols(logits) - 1. mlp_forward fails the graph on a label that is not
+ * a class. A 1x1 node. */
 int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 /* Mean squared error of pred against target, for predicting numbers rather
  * than picking a class. Same shape for both. A 1x1 node. */

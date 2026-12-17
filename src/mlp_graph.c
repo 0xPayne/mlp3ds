@@ -128,7 +128,7 @@ void mlp_forward(mlp_graph *g, int node)
 {
     if (g->err || !mlp__valid(g, node))
         return;
-    for (int i = 0; i <= node; i++) {
+    for (int i = 0; i <= node && !g->err; i++) {
         mlp_node *n = &g->nodes[i];
         if (mlp__ops[n->op].forward)
             mlp__ops[n->op].forward(g, n);

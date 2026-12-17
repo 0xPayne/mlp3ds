@@ -277,7 +277,7 @@ static void softmax_xent_forward(mlp_graph *g, mlp_node *loss)
 
     for (int i = 0; i < x->rows; i++) {
         float label = y->val[i];
-        if (!(label >= 0 && label < n) || label != (int)label) {
+        if (!(label >= 0 && label < n && label == (int)label)) {   /* NaN fails too */
             mlp__fail(g, "softmax_xent: a label is not a class");
             return;
         }

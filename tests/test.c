@@ -37,8 +37,9 @@ static void randomize(mlp_graph *g, int node)
 static int labels_for(mlp_graph *g, int rows, int classes)
 {
     int y = mlp_input(g, rows, 1);
-    for (int i = 0; i < rows && !mlp_error(g); i++)
-        mlp_data(g, y)[i] = (float)(i % classes);
+    float *v = mlp_data(g, y);
+    for (int i = 0; v && i < rows; i++)
+        v[i] = (float)(i % classes);
     return y;
 }
 
@@ -262,7 +263,8 @@ static void test_softmax_xent_labels(void)
     const float bad[] = { 4, -1, 1.5f, NAN };
     for (int i = 0; i < 4; i++) {
         g = mlp_new(1);
-        logits = mlp_input(g, 1, 4), y = mlp_input(g, 1, 1);
+        logits = mlp_input(g, 1, 4);
+        y = mlp_input(g, 1, 1);
         loss = mlp_softmax_xent(g, logits, y);
         mlp_data(g, y)[0] = bad[i];
         mlp_forward(g, loss);

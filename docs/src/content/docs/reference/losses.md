@@ -110,7 +110,7 @@ One training step on such a sample puts `nan` into the weights. After that, the 
 
 ### The loss stays at 0
 
-A loss that reads 0 on every step comes from a graph that failed before the first `mlp_forward`. A failed graph runs nothing, and a loss node starts at zero. Print `mlp_error(g)` to see why it failed.
+A loss that reads 0 on every step, or stops changing from one step to the next, comes from a failed graph. A failed graph runs nothing, and a loss node keeps its last value, which starts at zero. Print `mlp_error(g)` to see why it failed. If it says `softmax_xent: a label is not a class`, one of the labels you wrote is not a whole number from 0 to the number of classes minus 1.
 
 ### The loss stops falling early
 
