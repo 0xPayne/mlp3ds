@@ -7,7 +7,7 @@ At the end of this guide, you know how much memory your network takes. You also 
 
 ## Step 1: Measure memory on your PC
 
-`mlp_bytes` gives the same memory on a PC as on the 3DS, within 0.3 KB, so you don't need the console for this step. This program prints the memory of a 60-32-3 network. Change the three numbers at the top to your own size. For a second hidden layer, add one `mlp_relu(g, mlp_dense(...))` line to `kb`, as in [Choosing a network size](/mlp3ds/technical/network-size/#sizes-that-worked-in-the-examples).
+`mlp_bytes` gives the same memory on a PC as on the 3DS, within 0.3 KB, so you don't need the console for this step. This program prints the memory of a 60-32-3 network. Change the three numbers at the top to your own size.
 
 ```c
 #include <stdio.h>
@@ -42,7 +42,15 @@ int main(void)
 }
 ```
 
-Save it as `memory.c` in a clone of mlp3ds. Build and run it twice from the clone, once with training and once without:
+For a second hidden layer, add `#define HIDDEN2 16` under the other defines, with your own size. Then replace the `int logits` line in `kb` with these three lines:
+
+```c
+int h1 = mlp_relu(g, mlp_dense(g, x, HIDDEN));
+int h2 = mlp_relu(g, mlp_dense(g, h1, HIDDEN2));
+int logits = mlp_dense(g, h2, OUTPUTS);
+```
+
+Save the program as `memory.c` in a clone of mlp3ds. Build and run it twice from the clone, once with training and once without:
 
 ```sh
 cc -std=c99 -Iinclude memory.c src/*.c -lm -o memory && ./memory
@@ -71,7 +79,20 @@ Times need the console. [`tools/bench-3ds/main.c`](https://github.com/0xPayne/ml
 
 3. Copy `build/mlp3ds-bench.3dsx` to `sdmc:/3ds/` and open it from the Homebrew Launcher.
 
-For each network, the bench prints the median time of a run and of a training step on 16 samples. The fastest and slowest round follow in parentheses. It also prints memory, but from a build with training, so use step 1 for memory to run.
+For each network, the bench prints its name and size, then three lines. On an Old 3DS, the gesture lines look like this, with words in place of the numbers your run fills in:
+
+```
+gesture 60-32-3
+  read        0.082 ms (fastest-slowest)
+  step x16    4.0 ms (fastest-slowest)
+  loss first -> last, memory 34.0 KB read, 50.0 KB train
+```
+
+- `read` is one run of the network on one sample. `step x16` is one training step on 16 samples. Each time is the median of 7 rounds, and the fastest and slowest round follow in parentheses. The bench prints each time to 4 decimals.
+- `loss` gives the loss before and after the bench's training steps.
+- The bench builds with training, so `KB read` includes the memory that training needs. For the gesture network, that is 34.0 KB, where step 1 gives 9.6 KB to run. Use step 1 for the memory to run.
+
+The memory figures above come from the bench built on a PC. A PC gives the same memory as the 3DS, within 0.3 KB.
 
 The bench fills its inputs with random numbers, none of them zero. If most of your inputs are zero, your network runs faster than the bench says. [Zeros make the matrix multiply faster](/mlp3ds/technical/speed-and-memory/#zeros-make-the-matrix-multiply-faster) explains why.
 

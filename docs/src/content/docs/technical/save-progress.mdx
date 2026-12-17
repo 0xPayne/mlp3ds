@@ -25,7 +25,7 @@ It saves with `save_weights`, where `a.g` is the app's graph and `say` shows a m
 
 Save after each training session and at exit.
 
-After a save, the file is on the SD card at `sdmc:/3ds/mlp3ds/digits.mlp3`. Its size is `mlp_save_size(g)` bytes, 407,124 for the digit network.
+After a save, the file is on the SD card at your `SAVE_PATH`, `sdmc:/3ds/mlp3ds/digits.mlp3` in the digit app. Its size is `mlp_save_size(g)` bytes, 407,124 for the digit network.
 
 If a training thread owns the training graph, save the main loop's graph instead. Hold the lock while you save. [Train while your game runs](/mlp3ds/technical/train-while-running/) sets up that lock.
 
@@ -37,7 +37,7 @@ Build the network, then load the player's weights. A failed load returns -1 and 
 
 When the player's file loads, the digit app shows "Loaded your weights from the SD card." If both loads fail, the graph keeps the starting weights it was built with.
 
-**A load fails if a weight's shape changed since the save.** If an update to your game changes a weight's shape, the old save stops loading, and the next file you try loads instead. [`mlp_load`](/mlp3ds/reference/saving/#mlp_load) lists every check, and [a changed activation is not one of them](/mlp3ds/reference/saving/).
+**A load fails if a weight's shape changed since the save.** If an update to your game changes a weight's shape, the old save stops loading, and the next file you try loads instead. A graph with other activations still loads the file and gives different outputs. [`mlp_load`](/mlp3ds/reference/saving/#mlp_load) lists every check.
 
 ## Step 3: Let the player start over
 

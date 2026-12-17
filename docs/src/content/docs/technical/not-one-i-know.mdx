@@ -1,0 +1,50 @@
+---
+title: 'Answer "not one I know"'
+description: "How to tell when an input matches none of the answers a network picks from."
+---
+
+import { Code } from '@astrojs/starlight/components';
+import gestureMain from '@repo/examples/3ds-gesture/main.c?raw';
+import gestureC from '@repo/examples/3ds-gesture/gesture.c?raw';
+import { part, excerpt } from '@docs/excerpt.js';
+
+At the end of this guide, your program answers "not one I know" for an input unlike every sample the network trained on.
+
+A network that picks an answer always picks one, because its probabilities add up to 1. So your program keeps the samples, and measures how far a new input is from them. This guide assumes your input already turns into floats, as in [Turn 3DS input into floats](/mlp3ds/technical/your-own-input/).
+
+## Step 1: Keep the samples you trained on
+
+Keep each sample with its answer after you train on it. The gesture app keeps each recording as a `gesture_example`, which holds the gyroscope frames and the answer in `label`.
+
+For other input, keep the floats of each sample and its answer:
+
+- From the touchscreen, keep the 784 floats that `digits_rasterize` gives.
+- From game state, keep the floats that your own function gives, such as the 2 from the paddle app's `features`.
+
+## Step 2: Measure the distance to the nearest sample
+
+Run the network first. Then compare the input only with the samples of the answer the network picked. `gesture_distance` in [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) returns the RMS difference between the input and the nearest of those samples:
+
+<Code code={excerpt(gestureC, 'float gesture_distance(')} lang="c" title="examples/3ds-gesture/gesture.c" />
+
+`f` holds the input's floats, and `g` holds the floats of one sample. The loop adds up the squared differences, and keeps the smallest sum. The function then returns the square root of that sum divided by the number of floats. It returns `INFINITY` when `gesture_features` returns -1, so a tap of the button counts as "not one I know".
+
+For other input, compare the floats you kept in the same way. Use their count in place of `GESTURE_FEATURES`, such as `DIGITS_PIXELS` for the touchscreen.
+
+## Step 3: Pick a limit
+
+1. Print the distances for inputs you know match an answer.
+2. Print the distances for inputs you know match none.
+3. Pick a limit between the two groups. Answer "not one I know" above it.
+
+The gesture app shows the distance on screen. It is near 0 for a repeat of a gesture, and about 1.4 for a motion unlike any sample. The app picked a limit of 1.0, `GESTURE_MAX_DISTANCE` in `gesture.h`, and checks it right after the network picks a gesture:
+
+<Code code={part(gestureMain, 'ui->gesture = gesture_classify(&infer', 3)} lang="c" title="examples/3ds-gesture/main.c" />
+
+[The gesture app](/mlp3ds/technical/examples/gesture/#not-one-i-know-at-distance-10) explains why it picked 1.0.
+
+Your program can now tell when an input matches none of the network's answers.
+
+## Next steps
+
+[Train while your game runs](/mlp3ds/technical/train-while-running/) trains the network on your samples without dropping a frame.

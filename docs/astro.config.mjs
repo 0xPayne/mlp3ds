@@ -44,6 +44,7 @@ export default defineConfig({
 							label: 'Guides',
 							items: [
 								'technical/your-own-input',
+								'technical/not-one-i-know',
 								'technical/train-while-running',
 								'technical/train-on-pc',
 								'technical/embed-weights',

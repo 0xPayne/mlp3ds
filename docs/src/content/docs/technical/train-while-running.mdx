@@ -5,42 +5,78 @@ description: "How to train a network on the console while the game keeps 60 fram
 
 import { Code } from '@astrojs/starlight/components';
 import mainC from '@repo/examples/3ds-gesture/main.c?raw';
+import gestureC from '@repo/examples/3ds-gesture/gesture.c?raw';
 import paddleMain from '@repo/examples/3ds-paddle/main.c?raw';
-import { part } from '@docs/excerpt.js';
+import { part, excerpt } from '@docs/excerpt.js';
 
 At the end of this guide, your game trains a network on a thread while the main loop keeps drawing at 60 frames a second. The main loop runs the trained weights as soon as the thread copies them over.
 
 ## Choose where training runs
 
-[Speed and memory](/mlp3ds/technical/speed-and-memory/) gives the time of one training step on an Old 3DS for three network sizes.
+[Speed and memory](/mlp3ds/technical/speed-and-memory/) gives the time of one training step on an Old 3DS for three network sizes. For another size, [measure it on the console](/mlp3ds/technical/measure/#step-2-measure-time-on-the-console).
 
-- If one training step takes 1 ms or more, train on a thread. Follow steps 1 to 3. The gesture app's step takes 4.0 ms of the 16.7 ms frame, so it trains on a thread.
+- If one training step takes 1 ms or more, train on a thread. Follow steps 1 to 4. The gesture app's step takes 4.0 ms of the 16.7 ms frame, so it trains on a thread.
 - If one training step takes less than 1 ms, you can run a few steps in each frame instead. Go to [Train in the main loop instead](#train-in-the-main-loop-instead).
 
 Either way, finish with [Check your slowest frame](#check-your-slowest-frame).
 
-## Step 1: Add the training thread
+## Step 1: Write the training step
 
 Build your network twice, with the same layers. Build `train` for 16 samples at a time. Build `infer` for 1 sample. Only the thread uses `train`, and the main loop runs `infer`. `mlp_copy_params` copies the weights from `train` to `infer`. It needs both graphs to have weights of the same shapes in the same order. Their batch sizes can differ.
 
-Then add this code to your game. Change `sample` to hold your own input, and write `train_step` to take one training step on a batch drawn from the samples:
+A training step fills the input of `train` with 16 samples picked at random. It fills the label input with their answers. Then it runs `mlp_forward` and `mlp_backward`, and `mlp_adam` changes the weights a little. The gesture app's training step looks like this:
+
+<Code code={excerpt(gestureC, 'float gesture_train_step(')} lang="c" title="examples/3ds-gesture/gesture.c" />
+
+Each of the 16 rows picks a sample at random. The gesture app trims the sample's recording and resamples it into the row. Each row of `y` gets a 1 in the column of the sample's answer and 0 elsewhere. `mlp_adam` uses a learning rate of 0.01, and the function returns the loss.
+
+The version below is for samples that already hold their floats. It copies each sample's floats into its row, in place of the trim and the resample. Add it to your game, and change `in` and `CLASSES` to fit your input:
 
 ```c
-#include <3ds.h>
+#include <stdlib.h>
 #include <string.h>
 #include "mlp3ds.h"
 
-#define SAMPLES_MAX 64
-#define ROUND_STEPS 300   /* training steps after each new sample */
+#define BATCH   16   /* samples in each training step */
+#define CLASSES 3    /* how many answers the network picks from */
 
 typedef struct {
     float in[2];   /* your input floats */
-    int   label;   /* the answer for them */
+    int   label;   /* the answer for them, 0 to CLASSES - 1 */
 } sample;
 
-static mlp_graph *train;   /* 16 samples at a time, used by the thread */
-static mlp_graph *infer;   /* 1 sample, run by the main loop */
-static float train_step(mlp_graph *g, const sample *s, int count);
+static mlp_graph *train;                   /* BATCH samples at a time, used by the thread */
+static int train_x, train_y, train_loss;   /* its input, labels, and loss */
+static mlp_graph *infer;                   /* 1 sample, run by the main loop */
+
+/* One training step on BATCH samples picked at random from s. */
+static float train_step(const sample *s, int count)
+{
+    float *x = mlp_data(train, train_x), *y = mlp_data(train, train_y);
+    memset(y, 0, BATCH * CLASSES * sizeof(float));
+    for (int b = 0; b < BATCH; b++) {
+        const sample *e = &s[rand() % count];
+        memcpy(x + b * 2, e->in, sizeof e->in);
+        y[b * CLASSES + e->label] = 1.0f;
+    }
+    mlp_forward(train, train_loss);
+    mlp_backward(train, train_loss);
+    mlp_adam(train, 0.01f);
+    return mlp_data(train, train_loss)[0];
+}
+```
+
+When you build `train`, keep the node ids of its input, its label input, and its loss in `train_x`, `train_y`, and `train_loss`. [Training a network](/mlp3ds/get-started/training/) builds these three nodes.
+
+## Step 2: Add the training thread
+
+Add this code below `train_step`, which the thread calls:
+
+```c
+#include <3ds.h>
+
+#define SAMPLES_MAX 64
+#define ROUND_STEPS 300   /* training steps after each new sample */
 
 static struct {
     LightLock    lock;         /* guards samples, count, and infer */
@@ -68,7 +104,7 @@ static void train_thread(void *arg)
         for (int step = 1; step <= ROUND_STEPS; step++) {
             if (shared.quit || shared.generation != generation)
                 break;   /* the new sample's event starts the next round */
-            train_step(train, local, count);
+            train_step(local, count);
             if (step % 25 == 0) {
                 LightLock_Lock(&shared.lock);
                 mlp_copy_params(infer, train);
@@ -116,7 +152,7 @@ On the 3DS, a larger priority number is a lower priority. `prio + 1` puts the th
 
 At startup, after you build both graphs, call `start_training` and keep the `Thread` it returns. If it returns `NULL`, show an error. Otherwise, the game draws as before, because the thread waits for its first sample.
 
-## Step 2: Run the network under the lock
+## Step 3: Run the network under the lock
 
 Call `add_sample` each time the player gives you a sample. When the main loop runs `infer`, hold the lock, so a copy never changes the weights in the middle of a run:
 
@@ -130,7 +166,7 @@ LightLock_Unlock(&shared.lock);
 
 Here `x` and `probs` are the input and the output node of `infer`, and `input` holds the floats of one sample. Until the first copy, `infer` has its starting weights, so its answers are random. The thread makes its first copy after 25 training steps, and from then on the answers come from trained weights.
 
-## Step 3: Stop the thread at exit
+## Step 4: Stop the thread at exit
 
 Before you free the graphs, call `stop_training(worker)`. It sets `quit`, wakes the thread so it sees the flag, and waits for it to end. The thread checks `quit` before each training step, so the game exits within one step, even in the middle of a round. Then free both graphs with `mlp_free`.
 
@@ -150,7 +186,11 @@ A small network can train in the main loop, with no thread and no lock. The [pad
 
 ## Check your slowest frame
 
-Time each frame, and keep the slowest of the last 60. Before the loop, set `last` to `svcGetSystemTick()`, and set `frame` and `slowest` to 0. After `C3D_FrameEnd`, both apps run this code:
+Time each frame, and keep the slowest of the last 60. The gesture app declares the frame count, the slowest time, and the last tick before its loop:
+
+<Code code={part(mainC, 'int frame = 0;', 3)} lang="c" title="examples/3ds-gesture/main.c" />
+
+`begin` drives the clock that the app draws, so your game can leave it out. After `C3D_FrameEnd`, both apps run this code:
 
 <Code code={part(mainC, 'u64 now = svcGetSystemTick();', 9)} lang="c" title="examples/3ds-gesture/main.c" />
 

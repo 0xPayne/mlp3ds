@@ -14,7 +14,7 @@ At the end of this guide, your `.3dsx` carries its trained weights inside it. Th
 Take a weight file that `mlp_save`, `export`, or `write_mlp3` wrote, as in [Train on a PC](/mlp3ds/technical/train-on-pc/).
 
 1. Rename the file to end in `.bin`.
-2. Put it in the `data/` folder of your devkitPro template project, such as `data/net.bin`.
+2. The devkitPro template has no `data/` folder. Create a `data/` folder next to the Makefile and put the file there, such as `data/net.bin`.
 
 The template turns each `data/NAME.bin` into two names, declared in `NAME_bin.h`:
 
