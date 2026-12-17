@@ -12,7 +12,7 @@ import { part, excerpt } from '@docs/excerpt.js';
 
 <img src={gif.src} height="320" alt="Drawing digits on the touchscreen of an Old 3DS and recognizing them" />
 
-The digits app reads a digit you draw on the touchscreen. When it reads one wrong, you tap the right digit, and it trains on your drawing so it reads that drawing right next time. It can also train a new network from scratch on the console. The shipped weights were trained on MNIST, a public set of handwritten digits, and the app carries MNIST with it.
+The digits app reads a digit you draw on the touchscreen. When it reads one wrong, you tap the right digit, and it trains on your drawing so it is likely to read your drawing right next time. It can also train a new network from scratch on the console. The shipped weights were trained on MNIST, a public set of handwritten digits, and the app carries MNIST with it.
 
 ## What the player does
 
@@ -32,7 +32,7 @@ Download `mlp3ds.3dsx` from the [releases](https://github.com/0xPayne/mlp3ds/rel
 
 ## How it uses the library
 
-The app is three files in [`examples/3ds-digits`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-digits):
+The app is three source files in [`examples/3ds-digits`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-digits):
 
 - [`digits.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/digits.c) builds and trains the network, turns a drawing into an image, and loads MNIST. It has no 3DS calls.
 - [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) reads the touchscreen, handles the buttons, and draws both screens.
@@ -94,7 +94,7 @@ make test
 
 <img src={trainingGif.src} width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling" />
 
-The GIF shows the app training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times.
+The GIF shows the app training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times. The [README](https://github.com/0xPayne/mlp3ds/blob/main/README.md#speed-and-memory-on-an-old-3ds) shows the same run.
 
 When you press X, the app loads as much of MNIST as fits in memory. It builds a new network, seeded from the CPU tick counter, `svcGetSystemTick`. Then it trains in the main loop for 28 ms of each frame. That is longer than a 16.7 ms frame, so the app draws fewer frames while it trains. You can still draw a digit to test the network as it trains.
 

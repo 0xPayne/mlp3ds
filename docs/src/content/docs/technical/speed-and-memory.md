@@ -28,9 +28,9 @@ The XOR network runs one sample in 0.009 ms and takes a training step in 0.30 ms
 
 The gesture network runs one sample in 0.082 ms, half a percent of a frame. A training step takes 4.0 ms, a quarter of a frame. A training thread can run between frames without delaying one. The [gesture app](/mlp3ds/technical/examples/gesture/) trains this way, and its slowest frame stays at 16.7 ms.
 
-The digits network runs one sample in 5.2 ms with the bench's inputs. A real drawing is mostly zeros, and it runs in 1.23 ms. [Zeros make the matrix multiply faster](#zeros-make-the-matrix-multiply-faster) explains why. A training step on 16 samples takes 152 ms, which is longer than nine frames. In the digits app's recording, training a new network on 55,000 MNIST digits runs for 13 minutes.
+The digits network runs one sample in 5.2 ms with the bench's inputs. A real drawing is mostly zeros, and it runs in 1.23 ms. [Zeros make the matrix multiply faster](#zeros-make-the-matrix-multiply-faster) explains why. A training step on 16 samples takes 152 ms, which is longer than nine frames. The [README's recording of the digits app](https://github.com/0xPayne/mlp3ds/blob/main/README.md#speed-and-memory-on-an-old-3ds) shows it train a new network on 55,000 MNIST digits in 13 minutes.
 
-At 152 ms per 16 samples, the bench trains about 105 samples a second. The [digits app](/mlp3ds/technical/examples/digits/) trains at about 260 digits a second on the same console. The code points to two reasons. This is inferred from the code, not measured:
+At 152 ms per 16 samples, the bench trains about 105 samples a second. The [digits app](/mlp3ds/technical/examples/digits/) trains at about 260 digits a second on the same console. The code points to two reasons. Both are inferred from reading the code. No run in the repository measures either one:
 
 - Most pixels of a digit are 0, and the matrix multiply skips zeros. The bench's inputs have no zeros.
 - The app trains on batches of 32 digits, not 16. The matrix multiply reads each row of weights once per batch. So a batch of 32 shares each read among twice as many samples.
@@ -49,7 +49,7 @@ The skip works during training too, in both `mlp_forward` and `mlp_backward`.
 
 When you only run a network, each weight is one float. In a build with training, each weight also has a gradient and two running averages for Adam, so it takes four floats. Every node computed from the inputs gets a gradient too.
 
-Build with `-DMLP3DS_NO_TRAINING` to leave all of that out. A one-sample digits graph holds 1,597 KB in a build with training, and 403 KB in a build without it, about a quarter. A small network saves less. The one-sample XOR graph drops from 1.8 KB to 1.2 KB. The library's code also shrinks, from 9.8 KB to 7.1 KB. [Leave out the training code](/mlp3ds/technical/inference-only/) shows the build flags.
+Build with `-DMLP3DS_NO_TRAINING` to leave all of that out. A one-sample digits graph holds 1,597 KB in a build with training, and 403 KB in a build without it, about a quarter. A small network saves less. The one-sample XOR graph drops from 1.8 KB to 1.2 KB. The library's code also shrinks, from 9.8 KB to 7.1 KB. These three savings come from the [README's speed and memory section](https://github.com/0xPayne/mlp3ds/blob/main/README.md#speed-and-memory-on-an-old-3ds). [Leave out the training code](/mlp3ds/technical/inference-only/) shows the build flags.
 
 The table's 1,692 KB is larger than 1,597 KB because it is the 16-sample training graph. Its inputs, and every node computed from them, hold 16 rows instead of 1.
 

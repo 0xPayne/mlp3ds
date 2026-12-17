@@ -29,7 +29,7 @@ Download `mlp3ds-gesture.3dsx` from the [releases](https://github.com/0xPayne/ml
 
 ## How it uses the library
 
-The app is three files in [`examples/3ds-gesture`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-gesture):
+The app is three source files in [`examples/3ds-gesture`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-gesture):
 
 - [`gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) builds, trains, and runs the network, and turns a recording into inputs. It has no 3DS calls, so `make test` runs it on a PC.
 - [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/main.c) reads the gyroscope, runs the training thread, and handles the buttons.
@@ -104,7 +104,7 @@ The build leaves `examples/3ds-gesture/mlp3ds-gesture.3dsx`.
 1. It trains a 16-row network for 300 steps on five recordings of each gesture.
 2. It copies the weights into a 1-row network with `mlp_copy_params`, as the app does.
 3. It makes 60 new recordings of the taught gestures. It also makes 60 of five motions it never taught, such as a single shake and a nod towards you.
-4. It passes if at least 54 of the 60 taught gestures get the right name. At least 54 of the 60 untaught motions must also get "Not one I know".
+4. It passes if at least 54 of the 60 taught gestures get the right name and pass the distance check, at a distance of 1.0 or less. At least 54 of the 60 untaught motions must also get "Not one I know".
 
 It prints this:
 

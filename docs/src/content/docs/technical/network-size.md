@@ -46,8 +46,10 @@ int logits = mlp_dense(g, h2, 10);
 
 A network can answer every sample it trained on and still fail on new ones. So keep some samples out of training, and measure the network on them. Accuracy is the share of samples the network answers right. The repository checks its networks this way:
 
-- `make test` trains the gesture network on five recordings of each gesture, then checks it on 120 new recordings. [The gesture app's test](/mlp3ds/technical/examples/gesture/#build-and-test) gives the pass mark and the output.
+- `make test` trains the gesture network on five made-up recordings of each gesture. It then checks the network on 120 new recordings. 60 are taught gestures, and the test counts how many the network names right. 60 are motions it was never taught, and the test counts how many it turns down. [The gesture app's test](/mlp3ds/technical/examples/gesture/#build-and-test) gives the pass mark and the output.
 - The digits app measures accuracy on 1,000 MNIST digits that it never trains on. [Speed and memory](/mlp3ds/technical/speed-and-memory/#what-fits-in-a-167-ms-frame) gives the accuracy it reaches on the console.
+
+A player who teaches five samples per gesture has none to spare for checking. In that case, record your own samples during development and keep them out of training. Check each change to the network on them, as the gesture test checks on recordings that never reach training.
 
 ## Two accuracy numbers tell you what to change
 
@@ -55,7 +57,7 @@ Measure accuracy on the samples the network trained on, and on the samples you k
 
 | Trained samples | Unseen samples | What to change |
 |---|---|---|
-| Low accuracy | Low accuracy | Add hidden units, train for more steps, or change the learning rate |
+| Low accuracy | Low accuracy | Train for more steps, change the learning rate, or add hidden units |
 | High accuracy | Low accuracy | Add samples |
 | High accuracy | High accuracy | Nothing. The size works |
 

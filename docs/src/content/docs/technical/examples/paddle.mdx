@@ -26,7 +26,7 @@ Download `mlp3ds-paddle.3dsx` from the [releases](https://github.com/0xPayne/mlp
 
 ## How it uses the library
 
-The app is three files in [`examples/3ds-paddle`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-paddle):
+The app is three source files in [`examples/3ds-paddle`](https://github.com/0xPayne/mlp3ds/tree/main/examples/3ds-paddle):
 
 - [`paddle.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/paddle.c) moves the ball, and builds, trains, and runs the network. It has no 3DS calls.
 - [`main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-paddle/main.c) runs the game loop, reads the controls, and trains the network each frame.
@@ -61,7 +61,7 @@ The field is the same upside down. Take a shot from height `h` that travels `t` 
 
 ### Four training steps a frame, in the main loop
 
-The network has 257 weights, so the app trains it in the main loop, with no thread. After each rally, it runs 400 training steps, four in each frame. [Train in the main loop instead](/mlp3ds/technical/train-while-running/#train-in-the-main-loop-instead) shows the loop.
+The network has 257 weights. The [README's speed table](https://github.com/0xPayne/mlp3ds/blob/main/README.md#speed-and-memory-on-an-old-3ds) times one 16-sample training step at 0.30 ms for the XOR network's 42 weights, and at 4.0 ms for the gesture network's 2,051. A paddle step falls between the two. This is inferred, because no run in the repository times the paddle network. The app trains it in the main loop, with no thread. After each rally, it runs 400 training steps, four in each frame. [Train in the main loop instead](/mlp3ds/technical/train-while-running/#train-in-the-main-loop-instead) shows the loop.
 
 ### 16 samples from the last 128
 
@@ -93,8 +93,6 @@ The test plays from one fixed seed, so it gives the same result on every run. It
   after  20 rallies, the CPU reaches 98% of balls
 untrained 11%, trained 98% after 20 rallies
 ```
-
-The README reports a wider run. Over 10 seeds, the CPU paddle took 20 to 50 rallies to reach 90%.
 
 ## Next steps
 
