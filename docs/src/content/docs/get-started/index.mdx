@@ -11,7 +11,7 @@ mlp3ds is a C99 library that builds, trains, and runs neural networks inside a 3
 
 ## A neural network is a function you train
 
-A neural network takes a fixed number of floats and gives back a fixed number of floats. A network that picks an answer gives back a probability for each answer. The gesture app gives its network 60 gyroscope readings and gets back 3 probabilities, one each for Nod, Shake, and Steer. The answer with the highest probability is the network's answer. A network that gives a number, such as where a ball lands, gives back that number.
+A neural network takes a fixed number of floats and gives back a fixed number of floats. A network that picks an answer gives back a probability for each answer. The gesture app gives its network 60 gyroscope readings and gets back 3 probabilities, one each for Nod, Shake, and Steer. The answer with the highest probability is the network's answer. Other networks give a number, such as where a ball lands. They give back plain floats, not probabilities.
 
 Inside, a network is a few layers. Each layer multiplies its floats by a matrix, adds a row of numbers, then applies a function such as `max(x, 0)`. The numbers in the matrices and the rows are the network's weights.
 
@@ -30,8 +30,6 @@ Get started uses one small network on every page. It computes XOR, which takes t
 - `mlp_input` makes room for floats, the 2 inputs in `x` and the right answers in `y`.
 - `mlp_dense` multiplies by a matrix and adds a row. With `mlp_relu`, which computes `max(x, 0)`, it makes one layer.
 - `mlp_softmax` is the last layer's function. It turns 2 floats into the probabilities of 0 and 1.
-
-You run this program in [Installation](/mlp3ds/get-started/installation/).
 
 ## What it does not do
 
