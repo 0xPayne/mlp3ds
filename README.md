@@ -124,6 +124,13 @@ Each time is the median of 7 rounds. A training step is forward, backward, and A
 
 The bench's inputs are random, so none are zero. Real inputs with zeros run faster, because the matrix multiply skips zeros. A drawn digit has about 150 nonzero pixels out of 784, and the digit app runs one in 1.23 ms. Trained on the console at about 260 digits a second, the digit network reaches 94.6% test accuracy after 1 epoch and 97.4% after 3.
 
+A build with `-DMLP3DS_NO_TRAINING` keeps no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, the XOR network from 1.8 KB to 1.2 KB, and the library's code from 9.8 KB to 7.1 KB.
+
+<p align="center">
+  <img src="media/training.gif" width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
+</p>
+<p align="center"><em>The digit app training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times.</em></p>
+
 The New 3DS has not been measured yet.
 
 ## Build and test
