@@ -18,6 +18,8 @@ At the end of this guide, your game trains a network on a thread while the main 
 - If one training step takes 1 ms or more, train on a thread. Follow steps 1 to 4. The gesture app's step takes 4.0 ms of the 16.7 ms frame, so it trains on a thread.
 - If one training step takes less than 1 ms, you can run a few steps in each frame instead. Go to [Train in the main loop instead](#train-in-the-main-loop-instead).
 
+The 1 ms line is a rule of thumb, not a measured limit. Below it, four steps take under a quarter of a frame and leave the rest for your game.
+
 Either way, finish with [Check your slowest frame](#check-your-slowest-frame).
 
 ## Step 1: Write the training step
