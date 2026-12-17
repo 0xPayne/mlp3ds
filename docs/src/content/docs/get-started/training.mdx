@@ -6,7 +6,7 @@ description: "Train a network on your own samples, check it on samples it never 
 import { Code } from '@astrojs/starlight/components';
 import rings from '@repo/examples/rings.c?raw';
 
-On this page, you run a program that trains a network on 1,024 samples and saves its weights. The program also checks the network on 256 test samples it never trained on. Then you change its data and see what the network does.
+On this page, you run a program that trains a network on 1,024 samples and saves its weights. The program also checks the network on 256 test samples it never trained on. Then you change its learning rate and its data, and see what the network does.
 
 Your samples will come from your game, such as touch points or gyroscope readings. This program makes up its samples so it runs on its own. Each sample is a random point in a square from -1 to 1, and the answer is the ring the point falls in:
 
@@ -47,13 +47,48 @@ The loss falls from 1.059 to 0.035 as the network trains. It reads 0.100 at step
 
 A batch is the samples that one training step uses, here `BATCH`, 32. `x` has one row for each sample in a batch. At the start of each training step, the program copies the next 32 samples into `x`. After the last training sample, it starts again from the first. A training step costs the same whether you have 1,024 samples or a million.
 
-The `0.01f` in `mlp_adam(g, 0.01f)` is the [learning rate](/mlp3ds/get-started/first-network/#step-5-change-the-learning-rate). Start your own network at 0.01. The comment in `include/mlp3ds.h` calls 0.001 a usual rate, but that rate trains slowly. At 0.001, this program still has a loss of 0.318 at step 2500, and gets 239 of 256 test samples right in place of 252. `examples/xor.c` uses 0.05, and it gets all four answers right at 0.01 too. If the loss jumps up and down over many prints instead of falling, lower the rate.
-
 The last line counts test samples. The program trains on the first 1,024 samples and keeps the last 256 back, because a network can get its training samples right and still get new samples wrong. After training, `mlp_set_batch(g, 1)` makes the whole graph use only the first row of every input, without building a new graph. The program then runs each test sample alone, and counts the answers that `mlp_argmax` gets right.
 
 Last, `mlp_save` writes the weights to `rings.mlp3`, and returns 0 on success. Load the file with `mlp_load` into a network built the same way, as in [Running inference](/mlp3ds/get-started/running-inference/).
 
-## Step 2: Add a fourth ring
+## Step 2: Lower the learning rate
+
+The `0.01f` in `mlp_adam(g, 0.01f)` is the [learning rate](/mlp3ds/get-started/first-network/#step-5-change-the-learning-rate). The comment in `include/mlp3ds.h` calls 0.001 a usual rate. Copy the program to try that rate:
+
+```sh
+cp examples/rings.c rings_slow.c
+```
+
+In `rings_slow.c`, change the rate to `0.001f`:
+
+```c
+mlp_adam(g, 0.001f);
+```
+
+Compile and run it:
+
+```sh
+cc -std=c99 -Iinclude rings_slow.c src/*.c -lm -o rings_slow
+./rings_slow
+```
+
+You see this:
+
+```
+step    0  loss 1.059
+step  500  loss 0.882
+step 1000  loss 0.575
+step 1500  loss 0.448
+step 2000  loss 0.332
+step 2500  loss 0.318
+239 of 256 test samples right
+```
+
+The first loss is the same 1.059, because the network starts from the same weights. Each training step then moves the weights about a tenth as far. At step 500 the loss is 0.882, where the rate 0.01 had reached 0.214. After 2,500 steps, the network gets 239 of 256 test samples right in place of 252.
+
+Start your own network at 0.01. If the loss jumps up and down over many prints instead of falling, lower the rate. `examples/xor.c` uses 0.05, and it gets all four answers right at 0.01 too.
+
+## Step 3: Add a fourth ring
 
 Your data sets the answers the network picks. Give it a fourth answer, for points farther than 1.2 from the center. First, copy the program:
 
@@ -98,7 +133,7 @@ The first loss is higher, 1.455 in place of 1.059, because the untrained network
 
 One-hot labels are for a network that picks an answer. To train a network that gives a number, such as where a ball lands, put the numbers in the labels and use [`mlp_mse`](/mlp3ds/reference/losses/#mlp_mse) in place of `mlp_softmax_xent`.
 
-## Step 3: Make the inputs large
+## Step 4: Make the inputs large
 
 Copy the program again:
 

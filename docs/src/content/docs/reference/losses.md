@@ -20,7 +20,7 @@ int mlp_softmax_xent(mlp_graph *g, int logits, int labels);
 
 ### Returns
 
-The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss averaged over the samples.
+The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the loss averaged over the samples.
 
 ### Caveats
 
@@ -67,7 +67,7 @@ int mlp_mse(mlp_graph *g, int pred, int target);
 
 ### Returns
 
-The id of a 1x1 node. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean of `(pred - target)^2` over every number in the rows in use. This matches PyTorch's `nn.MSELoss`.
+The id of a 1x1 node, or -1 if the graph has failed. After `mlp_forward`, `mlp_data(g, loss)[0]` holds the mean of `(pred - target)^2` over every number in the rows in use. This matches PyTorch's `nn.MSELoss`.
 
 ### Caveats
 
@@ -98,13 +98,15 @@ The first is a learning rate too high for `mlp_sgd`. Each step moves the weights
 
 Free the graph, build a new one, and train with a rate 10 times lower. With `mlp_sgd`, loading saved weights into the same graph isn't enough, because the velocity it keeps in the graph is `nan` too.
 
-The second is a sample that holds `inf` or `nan`. A sample of all zeros divided by its RMS gives `nan`, for example. [`examples/3ds-gesture/gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) adds `1e-6f` to the RMS before it divides, so the RMS is never 0. Behind an `mlp_relu`, a `nan` can make the loss stop falling instead, because the ReLU turns `nan` into 0. Check the inputs with `isfinite` from `<math.h>` before `mlp_forward`, where `in` is the input's `mlp_data` and the batch holds 16 samples of 60 floats:
+The second is a sample that holds `inf` or `nan`. A sample of all zeros divided by its RMS gives `nan`, for example. [`examples/3ds-gesture/gesture.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-gesture/gesture.c) adds `1e-6f` to the RMS before it divides, so the RMS is never 0. Behind an `mlp_relu`, a `nan` can make [the loss stop falling](/mlp3ds/reference/losses/#the-loss-stops-falling-early) instead, because the ReLU turns `nan` into 0. Check the inputs with `isfinite` from `<math.h>` before `mlp_forward`, where `in` is the input's `mlp_data` and the batch holds 16 samples of 60 floats:
 
 ```c
 for (int i = 0; i < 16 * 60; i++)
     if (!isfinite(in[i]))
         printf("sample %d holds %g\n", i / 60, in[i]);
 ```
+
+One training step on such a sample puts `nan` into the weights. After that, the graph stays broken even when every later sample is clean. Free the graph and build a new one.
 
 ### The loss stays at 0
 
@@ -116,11 +118,13 @@ Write a one-hot row for each sample before `mlp_forward`, as [Write one-hot labe
 
 ### The loss stops falling early
 
-Two causes stop the loss above 0.
+Three causes stop the loss above 0.
 
 The first is an `mlp_softmax` node passed to `mlp_softmax_xent`. The loss then applies softmax twice, and it can't fall below `ln(1 + (n - 1) / e)` for `n` classes. That floor is 0.31 for 2 classes, 0.55 for 3, and 1.46 for 10. `mlp_argmax` can still pick the right classes. Pass the logits instead.
 
 The second is a learning rate so high that every `mlp_relu` gives 0 for every sample. No gradient passes back through a ReLU that gives 0, so training stops. The network gives the same output for every sample, and `mlp_data` on the ReLU node holds only zeros. With `mlp_mse`, that output is the mean of the targets. Free the graph, build a new one, and train with a lower rate.
+
+The third is a sample that holds `nan`, in a network whose first hidden layer is `mlp_relu`. The ReLU turns `nan` into 0, so the loss stays finite. The `nan` still reaches the weights, and the loss stops falling. Find the sample and rebuild the graph as [The loss turns into NaN](/mlp3ds/reference/losses/#the-loss-turns-into-nan) shows.
 
 ### The loss falls, but the network picks the wrong class
 

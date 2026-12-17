@@ -22,7 +22,7 @@ int mlp_input(mlp_graph *g, int rows, int cols);
 
 ### Returns
 
-The id of the new node, `rows` by `cols`.
+The id of the new node, `rows` by `cols`, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -64,7 +64,7 @@ int mlp_dense(mlp_graph *g, int x, int units);
 
 ### Returns
 
-The id of the layer's output node, `mlp_rows(g, x)` rows by `units` columns.
+The id of the layer's output node, `mlp_rows(g, x)` rows by `units` columns, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -110,7 +110,7 @@ The ranges include their ends because float32 rounds. On a PC, `mlp_sigmoid` giv
 
 ### Returns
 
-The id of the new node, the same shape as `x`.
+The id of the new node, the same shape as `x`, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -140,7 +140,7 @@ int mlp_softmax(mlp_graph *g, int x);
 
 ### Returns
 
-The id of the new node, the same shape as `x`.
+The id of the new node, the same shape as `x`, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -173,7 +173,7 @@ int mlp_param(mlp_graph *g, int rows, int cols);
 
 ### Returns
 
-The id of the new node, `rows` by `cols`.
+The id of the new node, `rows` by `cols`, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -208,7 +208,7 @@ int mlp_matmul(mlp_graph *g, int a, int b);
 
 ### Returns
 
-The id of the new node, `mlp_rows(g, a)` rows by `mlp_cols(g, b)` columns.
+The id of the new node, `mlp_rows(g, a)` rows by `mlp_cols(g, b)` columns, or -1 if the graph has failed.
 
 ### Caveats
 
@@ -240,7 +240,7 @@ int mlp_add_bias(mlp_graph *g, int x, int bias);
 
 ### Returns
 
-The id of the new node, the same shape as `x`.
+The id of the new node, the same shape as `x`, or -1 if the graph has failed.
 
 ### Caveats
 

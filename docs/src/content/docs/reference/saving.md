@@ -33,7 +33,7 @@ int mlp_save(const mlp_graph *g, const char *path);
 
 #### Save to the SD card
 
-Make the folders with `mkdir` from `<sys/stat.h>`, as [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) does. Then save to a temporary name, so a failed save leaves the old file whole. Remove the old file before the rename, because a rename onto an existing file can fail on the SD card.
+Make the folders with `mkdir` from `<sys/stat.h>`, as [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) does. Then save to a temporary name, so a failed save leaves the old file whole. Remove the old file before the rename, because a rename onto an existing file can fail on the SD card. If the rename fails after the remove, the weights are only in `net.tmp`, so check what `rename` returns.
 
 ```c
 #include <stdio.h>
@@ -45,7 +45,8 @@ if (mlp_save(g, "sdmc:/3ds/mygame/net.tmp") != 0) {
     printf("could not save the weights\n");
 } else {
     remove("sdmc:/3ds/mygame/net.mlp3");
-    rename("sdmc:/3ds/mygame/net.tmp", "sdmc:/3ds/mygame/net.mlp3");
+    if (rename("sdmc:/3ds/mygame/net.tmp", "sdmc:/3ds/mygame/net.mlp3") != 0)
+        printf("the weights are in net.tmp\n");
 }
 ```
 
@@ -76,10 +77,11 @@ int mlp_load(mlp_graph *g, const char *path);
 
 #### Load the player's weights, or the shipped ones
 
-Try the SD card first, then the weights in the romfs. The romfs needs `romfsInit()` first. This is the order [`examples/3ds-digits/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-digits/main.c) uses.
+Try the SD card first, then the weights in the romfs. The romfs needs `romfsInit()` first. On the SD card, try `net.tmp` when `net.mlp3` fails to load, in case the rename in [Save to the SD card](/mlp3ds/reference/saving/#save-to-the-sd-card) failed.
 
 ```c
-if (mlp_load(g, "sdmc:/3ds/mygame/net.mlp3") == 0)
+if (mlp_load(g, "sdmc:/3ds/mygame/net.mlp3") == 0
+        || mlp_load(g, "sdmc:/3ds/mygame/net.tmp") == 0)
     printf("loaded your weights\n");
 else if (mlp_load(g, "romfs:/net.mlp3") == 0)
     printf("loaded the shipped weights\n");

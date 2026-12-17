@@ -23,7 +23,7 @@ This is `examples/xor.c`, the program you ran:
 
 <Code code={xor} lang="c" title="examples/xor.c" />
 
-`mlp_new(42)` creates `g`, the graph that holds the network. The 42 picks the random starting weights, so every run prints the same answers. Each `mlp_` call on the next six lines adds a node to the graph and returns its id:
+`mlp_new(42)` creates `g`, the graph that holds the network. The 42 picks the random starting weights, so every run prints the same answers. Each line adds a piece of the network and returns its node id:
 
 - `x` is the input, 4 samples of 2 floats each.
 - `y` is the labels, one right answer for each sample.
