@@ -19,11 +19,11 @@ To try them, download an app from the [releases](../../releases): `mlp3ds-gestur
 
 ## What you can do with it
 
-- **Learn from the player.** The console trains while your program runs, on a thread below the main loop's priority. [`examples/3ds-gesture`](examples/3ds-gesture) learns three gyroscope gestures from five examples each, and its slowest frame stays at 16.7 ms.
+- **Learn from the player.** The console trains while your program runs, on a thread below the main loop's priority. [`examples/3ds-gesture`](examples/3ds-gesture) learns three gyroscope gestures from five examples each, and its slowest frame stays at 16.7 ms. [Train while your game runs](https://0xpayne.github.io/mlp3ds/technical/train-while-running/) shows how.
 - **Pick an answer, or predict a number.** `mlp_softmax_xent` trains a network to pick one answer, such as a gesture. `mlp_mse` trains it to give numbers, such as where a ball will land.
 - **Run a network you trained on a PC.** [`tools/export_mlp3.py`](tools/export_mlp3.py) writes a PyTorch or Keras model as a weight file.
 - **Ship the weights inside your `.3dsx`.** Load them from memory with `mlp_load_mem`, with no romfs and no SD card.
-- **Leave out the training code.** A program that only runs a network needs about a quarter of the memory.
+- **Leave out the training code.** A program that only runs a network [needs about a quarter of the memory](https://0xpayne.github.io/mlp3ds/technical/inference-only/).
 - **Know the cost first.** A gesture-sized network runs one sample in half a percent of a frame. The [speed and memory table](#speed-and-memory-on-an-old-3ds) has three network sizes.
 
 ## Example
@@ -95,137 +95,18 @@ To train it, call `mlp_forward` and `mlp_backward` on the loss, then an optimize
 
 To predict numbers instead of picking an answer, such as where a ball will land, end the network at `mlp_dense` with no softmax. Train it with `mlp_mse(g, pred, target)`, the mean squared error. Each target row holds the numbers that sample should give. [`examples/3ds-paddle`](examples/3ds-paddle) predicts where a ball will land this way.
 
+## Documentation
+
+The [documentation site](https://0xpayne.github.io/mlp3ds/) teaches the library from the first network to a game that learns from the player:
+
+- **[Get started](https://0xpayne.github.io/mlp3ds/get-started/)** builds, trains, and runs a network on your PC, then on your 3DS. It assumes you know C and devkitPro, and nothing about neural networks.
+- **[Guides](https://0xpayne.github.io/mlp3ds/technical/your-own-input/)** cover one job each: turn 3DS input into floats, train while your game runs, keep what the player taught, train on a PC, build the weights into your program, and leave out the training code.
+- **[Concepts](https://0xpayne.github.io/mlp3ds/technical/how-it-works/)** explain how a graph runs, how to choose a network size, and what a network costs in speed and memory.
+- **[API reference](https://0xpayne.github.io/mlp3ds/reference/)** describes every function in [`include/mlp3ds.h`](include/mlp3ds.h), the weight file format, and `tools/export_mlp3.py`.
+
 ## Add it to your 3DS project
 
-Start from the devkitPro 3DS template. Then copy the source or install the library.
-
-### Copy the source
-
-Copy one file and one folder, and change one Makefile line:
-
-1. Create an `include/` folder in your project, and copy `include/mlp3ds.h` into it. The template Makefile already searches `include/`.
-2. Copy the `src/` folder into your project as `source/mlp3ds/`.
-3. Add the folder to `SOURCES` in the template Makefile:
-
-   ```make
-   SOURCES := source source/mlp3ds
-   ```
-
-The template already links `-lm`. Every library file starts with `mlp_`, so none clashes with your own file names.
-
-### Install the library
-
-Each [release](../../releases) has `mlp3ds-3ds.tar.gz`. Unpack it into devkitPro's portlibs:
-
-```sh
-tar -xzf mlp3ds-3ds.tar.gz -C $DEVKITPRO/portlibs/3ds
-```
-
-Or run `make install-3ds` in a clone of this repository. Then change two lines of the template Makefile:
-
-```make
-LIBS	:= -lmlp3ds -lctru -lm
-LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
-```
-
-CI builds [`examples/3ds-xor`](examples/3ds-xor/main.c) and [`examples/3ds-embedded`](examples/3ds-embedded/main.c) both ways on a fresh copy of the template.
-
-The header works from C and C++. On a PC, compile `src/*.c` with your program and pass `-Iinclude`.
-
-## Turn 3DS input into floats
-
-A network needs the same number of floats for every sample, scaled to be near 1. The two example apps show how to get there from 3DS input:
-
-- [`examples/3ds-gesture`](examples/3ds-gesture) calls `HIDUSER_EnableGyroscope` once, then reads `hidGyroRead` every frame. It divides each reading by the console's calibration from `HIDUSER_GetGyroscopeRawToDpsCoefficient`, about 14.375, to get degrees a second. It resamples each recording to 20 steps of 3 axes, which gives 60 floats, and divides them by their RMS. `gesture_features` in [`gesture.c`](examples/3ds-gesture/gesture.c) does this.
-- [`examples/3ds-digits`](examples/3ds-digits) turns the touchscreen points from `hidTouchRead` into a 28x28 image of 784 floats from 0 to 1. `digits_rasterize` in [`digits.c`](examples/3ds-digits/digits.c) does this.
-
-For the network's size, give it one output per answer and start with one hidden layer. 32 hidden units were enough for 3 gestures, and 128 for 10 digits. The [speed and memory table](#speed-and-memory-on-an-old-3ds) shows what each size costs.
-
-A network always picks one of its answers, even for input it was never taught, because its scores add up to 1. To answer "none of these", compare the input with the examples you taught. `gesture_distance` in [`gesture.c`](examples/3ds-gesture/gesture.c) measures the distance to the nearest example of the picked gesture.
-
-## Get a network onto the console
-
-You can train a network on the console, or train it on a PC and bring the weights over.
-
-### Train it on the console
-
-Train on a thread with a lower priority than the main loop. On the 3DS, a larger number is a lower priority. Read the main thread's priority, and start the training thread one step lower:
-
-```c
-s32 prio = 0x30;
-svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-Thread worker = threadCreate(train_thread, NULL, 64 * 1024, prio + 1, -2, false);
-```
-
-Training then runs while the main loop waits for the next frame.
-
-<p align="center">
-  <img src="media/training.gif" width="300" alt="Training from scratch on MNIST on an Old 3DS, with the loss falling">
-</p>
-<p align="center"><em>The digit app training a new network on 55,000 MNIST digits on an Old 3DS, 13 minutes sped up 50 times.</em></p>
-
-Build the network twice, as two `mlp_graph` objects. The `train` graph takes a batch, such as 16 samples. The `play` graph takes one sample for the main loop. Every few training steps, copy the weights across:
-
-```c
-mlp_copy_params(play, train);
-```
-
-Hold a lock around the copy and around each use of `play`. [`examples/3ds-gesture/main.c`](examples/3ds-gesture/main.c) has the training thread, both graphs, and the lock. It copies every 25 steps.
-
-### Train it on a PC
-
-[`tools/export_mlp3.py`](tools/export_mlp3.py) writes a PyTorch `nn.Sequential` as a weight file. It needs numpy, and `export` needs PyTorch.
-
-```python
-import sys
-sys.path.insert(0, "path/to/mlp3ds/tools")
-from torch import nn
-from export_mlp3 import export
-
-model = nn.Sequential(nn.Linear(784, 128), nn.ReLU(), nn.Linear(128, 10))
-# ... train it ...
-export(model, "net.mlp3")
-```
-
-The weight file holds only the weights, so the 3DS program must build the same network. `export` prints the C that builds it:
-
-```c
-int x = mlp_input(g, 1, 784);
-int h1 = mlp_relu(g, mlp_dense(g, x, 128));
-int out = mlp_dense(g, h1, 10);
-```
-
-Then `mlp_load(g, "net.mlp3")` fills in the weights. Change the `1` in `mlp_input` to the number of samples you want to run at once.
-
-`export` handles `Linear`, `ReLU`, `LeakyReLU` with the default slope, `Sigmoid`, `Tanh`, and `Softmax` over `dim=1` or `dim=-1`. It skips `Dropout`, `Identity`, and `Flatten`, and stops with an error that names any other layer. A model trained with `nn.CrossEntropyLoss` ends at its last `Linear`, so the C network gives scores, not probabilities. `mlp_argmax` picks the same answer either way.
-
-For Keras, pass the weights to `write_mlp3(path, params)`. The docstring at the top of [`tools/export_mlp3.py`](tools/export_mlp3.py) shows the call that builds `params` from a Keras `Sequential` of `Dense` layers with biases. `write_mlp3` doesn't print C, so write the matching network yourself.
-
-`make test-export` exports a PyTorch model and a Keras model, and loads each one in C. It checks that the C network gives the same outputs as the Python model. It needs numpy, torch, and keras.
-
-### Build the weights into the program
-
-Put the weight file in the template's `data/` folder with a `.bin` extension, such as `data/net.bin`. The template turns it into `net_bin` and `net_bin_size`, declared in `net_bin.h`:
-
-```c
-#include "net_bin.h"
-
-mlp_load_mem(g, net_bin, net_bin_size);
-```
-
-The program then needs no romfs and no SD card access for its weights. [`examples/3ds-embedded/main.c`](examples/3ds-embedded/main.c) loads its weights this way. To keep weights the player trained, write them to a buffer with `mlp_save_mem` and store the buffer in your save data.
-
-## Leave out the training code
-
-If your program only runs a network and never trains it, add a line under the template's other `CFLAGS` lines:
-
-```make
-CFLAGS	+=	-DMLP3DS_NO_TRAINING
-```
-
-With the installed library, link `-lmlp3ds-infer` instead of `-lmlp3ds`, and keep the `CFLAGS` line.
-
-Graphs then keep no gradients and no optimizer state. A one-sample digit network drops from 1,597 KB to 403 KB, about a quarter. A small network saves less. The XOR network drops from 1.8 KB to 1.2 KB. The library's code shrinks from 9.8 KB to 7.1 KB. A call to `mlp_backward`, `mlp_sgd`, `mlp_adam`, or `mlp_grad` then fails to build. CI builds `examples/3ds-embedded` this way.
+Copy `include/mlp3ds.h` and `src/` into a devkitPro 3DS template, or install the library from a [release](../../releases) into devkitPro's portlibs. [Run it on your 3DS](https://0xpayne.github.io/mlp3ds/get-started/run-on-3ds/) has the Makefile lines for both.
 
 ## Speed and memory on an Old 3DS
 
@@ -244,81 +125,6 @@ Each time is the median of 7 rounds. A training step is forward, backward, and A
 The bench's inputs are random, so none are zero. Real inputs with zeros run faster, because the matrix multiply skips zeros. A drawn digit has about 150 nonzero pixels out of 784, and the digit app runs one in 1.23 ms. Trained on the console at about 260 digits a second, the digit network reaches 94.6% test accuracy after 1 epoch and 97.4% after 3.
 
 The New 3DS has not been measured yet.
-
-## Example apps
-
-Each example shows one thing a 3DS program can do with the library:
-
-| Example | What it shows | Build |
-|---|---|---|
-| [`examples/3ds-gesture`](examples/3ds-gesture) | Learns gestures from the gyroscope while it runs | `make -C examples/3ds-gesture` |
-| [`examples/3ds-digits`](examples/3ds-digits) | Recognizes drawn digits, and learns from your corrections | `make -C examples/3ds-digits` |
-| [`examples/3ds-paddle`](examples/3ds-paddle) | Predicts where your shot will land, with `mlp_mse` | `make -C examples/3ds-paddle` |
-| [`examples/3ds-xor`](examples/3ds-xor/main.c) | The smallest 3DS program that trains | through the template |
-| [`examples/3ds-embedded`](examples/3ds-embedded/main.c) | Weights built into the program, with no training code | through the template |
-| [`examples/xor.c`](examples/xor.c) | The example above, on a PC | `make test` |
-| [`examples/run_xor.c`](examples/run_xor.c) | Loads the weights `xor.c` saves and runs them, on a PC | `make test` |
-| [`examples/rings.c`](examples/rings.c) | Trains in batches and checks samples it never trained on, on a PC | `make test` |
-| [`tools/bench-3ds`](tools/bench-3ds/main.c) | The speed and memory table | through the template |
-
-The three apps keep their network code in a file with no 3DS calls, so `make test` runs it on a PC.
-
-**Gestures.** Training runs on a thread below the main loop's priority. Every 25 steps, the thread copies the weights to the main loop's network with `mlp_copy_params`. The app answers "Not one I know" when a motion is further than 1.0 from every taught example of the gesture the network picked. `make test` checks this on generated gyroscope recordings.
-
-**Digits.** When you correct a wrong answer, the app takes 10 Adam steps on your drawing mixed with MNIST digits, so it keeps its accuracy on the other digits. It saves the new weights to `sdmc:/3ds/mlp3ds/`. The app is about 55 MB because it bundles MNIST for training on the console. Its shipped weights were trained on a PC with [`train_mnist.c`](examples/3ds-digits/train_mnist.c), which shares the network definition in [`digits.c`](examples/3ds-digits/digits.c).
-
-**Paddle.** The CPU paddle knows no physics. When you hit the ball, it asks its network where the ball will reach its side. When the ball arrives, the real height becomes a new example. The field is the same upside down, so each rally also teaches its mirror image. The network trains in the main loop, four Adam steps a frame. Each step uses 16 random examples of the last 128, so a step costs the same however many the CPU remembers. `make test` checks that the CPU reaches 90% of balls within 100 rallies. Over 10 seeds, it took 20 to 50 rallies.
-
-## How it works
-
-You build the network once as a graph of nodes, then run it as many times as you like. Each builder adds a node and returns its id. `mlp_dense` adds four nodes: the weights, the bias, a matrix multiply, and an add. It returns the add. A node can read only nodes built before it, so the build order is also the run order. `mlp_forward(g, node)` runs every node up to `node` in build order. `mlp_backward(g, loss)` runs them in reverse and fills in every gradient.
-
-Every value is a matrix of floats with one sample per row. `mlp_input(g, 32, 784)` holds up to 32 samples of 784 numbers. `mlp_set_batch(g, n)` makes the whole graph use only the first `n` rows. The digit app trains its graph on 32 digits at a time, and uses the same graph to run a single drawing.
-
-The library allocates all memory while you build. Forward, backward, and the optimizers never allocate, so a graph that builds can train without running out of memory.
-
-When a call fails, for example on mismatched shapes or with no memory left, the graph keeps the first error message. Later builders, forward and backward passes, and optimizer steps then do nothing.
-
-Starting weights come from a xorshift generator seeded by `mlp_new`, so the same seed always gives the same starting weights.
-
-## API
-
-The whole API is in [`include/mlp3ds.h`](include/mlp3ds.h), in the order of the table below. `MLP3DS_VERSION` holds the version as a string, and `MLP3DS_VERSION_MAJOR`, `_MINOR`, and `_PATCH` hold it as numbers.
-
-| Function | What it does |
-|---|---|
-| `mlp_new(seed)`, `mlp_free(g)` | Create and free a graph |
-| `mlp_error(g)` | The first error message, or `NULL` |
-| `mlp_input(g, rows, cols)` | A matrix you fill before each forward pass |
-| `mlp_dense(g, x, units)` | `x W + b`, with `W` initialized He-uniform and `b` at zero |
-| `mlp_relu(g, x)` | `max(x, 0)` |
-| `mlp_leaky_relu(g, x)` | `x` when positive, `0.01 x` otherwise |
-| `mlp_sigmoid(g, x)` | `1 / (1 + e^-x)` |
-| `mlp_tanh(g, x)` | `tanh(x)` |
-| `mlp_softmax(g, x)` | Softmax over each row |
-| `mlp_softmax_xent(g, logits, labels)` | Mean cross-entropy of `softmax(logits)` against one-hot labels. A 1x1 loss |
-| `mlp_mse(g, pred, target)` | Mean of `(pred - target)^2` over every number, like PyTorch's `MSELoss`. A 1x1 loss |
-| `mlp_param(g, rows, cols)` | A matrix that training updates, starting at zero. `mlp_dense` is built from this and the next two |
-| `mlp_matmul(g, a, b)` | `a b` |
-| `mlp_add_bias(g, x, b)` | `x + b`, with `b` a 1 x cols row added to every row |
-| `mlp_set_batch(g, rows)` | Use the first `rows` rows of every input |
-| `mlp_forward(g, node)` | Run every node up to and including `node` |
-| `mlp_data(g, node)` | A pointer to a node's values, row after row |
-| `mlp_rows(g, node)`, `mlp_cols(g, node)` | A node's row count after `mlp_set_batch`, and its column count |
-| `mlp_argmax(g, node, row)` | The column of a row's largest value, which is the answer a softmax picked |
-| `mlp_backward(g, loss)` | Fill the gradients of every node up to `loss` |
-| `mlp_adam(g, lr)` | One Adam step, with β1 0.9 and β2 0.999 |
-| `mlp_sgd(g, lr, momentum)` | One SGD step with momentum |
-| `mlp_grad(g, node)` | A pointer to a node's gradients |
-| `mlp_save(g, path)`, `mlp_load(g, path)` | Write or read every parameter. A failed load leaves the graph unchanged |
-| `mlp_save_size(g)` | The bytes a save takes |
-| `mlp_save_mem(g, buf, size)`, `mlp_load_mem(g, data, size)` | `mlp_save` and `mlp_load`, to and from memory |
-| `mlp_copy_params(dst, src)` | Copy every parameter into another graph built the same way. A failed copy leaves `dst` unchanged |
-| `mlp_bytes(g)` | The memory the graph holds |
-
-`mlp_backward`, `mlp_adam`, `mlp_sgd`, and `mlp_grad` are left out of a build with `-DMLP3DS_NO_TRAINING`.
-
-A weight file starts with `MLP3`, a version number, and the parameter count. Each parameter follows as its row count, column count, and float32 values, in the machine's byte order. x86, ARM, and the 3DS are all little-endian, so a file saved on one loads on the others. Loading checks every shape against the graph before it changes any weight.
 
 ## Build and test
 

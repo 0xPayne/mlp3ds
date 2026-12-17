@@ -10,7 +10,7 @@ Put `mlp3ds.3dsx` in `sdmc:/3ds/` and open it from the Homebrew Launcher. `mlp3d
 tar -xzf mlp3ds-3ds.tar.gz -C $DEVKITPRO/portlibs/3ds
 ```
 
-Then link `-lmlp3ds`, or `-lmlp3ds-infer` for a program that only runs networks. The [README](https://github.com/0xPayne/mlp3ds#add-it-to-your-3ds-project) has the Makefile lines.
+Then link `-lmlp3ds`, or `-lmlp3ds-infer` for a program that only runs networks. [Run it on your 3DS](https://0xpayne.github.io/mlp3ds/get-started/run-on-3ds/) has the Makefile lines.
 
 ## Credits
 
