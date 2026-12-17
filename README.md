@@ -100,7 +100,7 @@ To predict numbers instead of picking an answer, such as where a ball will land,
 The [documentation site](https://0xpayne.github.io/mlp3ds/) teaches the library from the first network to a game that learns from the player:
 
 - **[Get started](https://0xpayne.github.io/mlp3ds/get-started/)** builds, trains, and runs a network on your PC, then on your 3DS. It assumes you know C and devkitPro, and nothing about neural networks.
-- **[Guides](https://0xpayne.github.io/mlp3ds/technical/your-own-input/)** cover one job each: turn 3DS input into floats, train while your game runs, keep what the player taught, train on a PC, build the weights into your program, and leave out the training code.
+- **[Guides](https://0xpayne.github.io/mlp3ds/technical/your-own-input/)** cover one job each: turn 3DS input into floats, answer "not one I know", train while your game runs, keep what the player taught, train on a PC, build the weights into your program, and leave out the training code.
 - **[Concepts](https://0xpayne.github.io/mlp3ds/technical/how-it-works/)** explain how a graph runs, how to choose a network size, and what a network costs in speed and memory.
 - **[API reference](https://0xpayne.github.io/mlp3ds/reference/)** describes every function in [`include/mlp3ds.h`](include/mlp3ds.h), the weight file format, and `tools/export_mlp3.py`.
 
