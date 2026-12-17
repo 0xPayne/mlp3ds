@@ -42,11 +42,29 @@ CFLAGS	+=	-DMLP3DS_NO_TRAINING
 
 ## Step 2: Check the memory drop
 
-Print `mlp_bytes(g)` after you build the network. In the build without training, the number drops. A one-sample digit network drops from 1,597 KB to 403 KB. [Speed and memory](/mlp3ds/technical/speed-and-memory/#why-training-needs-more-memory) explains the saving and gives it for other sizes.
+After you build the network, print the bytes its graph holds:
+
+```c
+printf("%zu bytes\n", mlp_bytes(g));
+```
+
+Run the program once with training and once without. The number drops in the build without training. For the one-sample XOR network in [`examples/run_xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/run_xor.c), a PC prints this with training:
+
+```
+1848 bytes
+```
+
+Without training, it prints this:
+
+```
+1224 bytes
+```
+
+The graph drops from 1.8 KB to 1.2 KB. A one-sample digit network drops from 1,597 KB to 403 KB. [Speed and memory](/mlp3ds/technical/speed-and-memory/#why-training-needs-more-memory) explains the saving and gives it for other sizes.
 
 To check that the training functions are gone, add a call to `mlp_adam` and build. GCC 14 and later stop with an error, because `mlp3ds.h` no longer declares `mlp_adam`. Older versions of GCC only warn, and the build then fails at the link, because the library has no `mlp_adam`.
 
-Your program now runs its network in less memory, such as 403 KB instead of 1,597 KB for the digit network.
+Your program now runs its network in less memory.
 
 ## Next steps
 

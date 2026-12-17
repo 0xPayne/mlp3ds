@@ -32,7 +32,13 @@ You see this:
 
 Each line shows the answer the network picked, then the probability of 0 and the probability of 1. They match what `./xor` printed, because these are the same weights. If you see `could not load xor.mlp3`, run `./xor` in the same folder first.
 
-The program builds the network from `examples/xor.c` again, with the same calls, in the same order, with the same sizes. Then `mlp_load` replaces every starting weight with a weight from the file, and returns 0 on success. The program leaves out the labels and the loss, because they have no weights and inference doesn't use them. Its input has 1 row in place of 4. The weight file doesn't store the number of samples, so a game can build a network that runs one sample each frame.
+The program builds the layers from `examples/xor.c` again, with the same calls, in the same order, and with the same sizes. Three things change:
+
+- It leaves out the labels and the loss. They have no weights, and inference doesn't use them.
+- Its input has 1 row in place of 4, so it runs one sample at a time.
+- Its seed is 1 in place of 42. The seed only picks the starting weights, and `mlp_load` replaces every one of them.
+
+Then `mlp_load` replaces every starting weight with a weight from the file, and returns 0 on success.
 
 ## Step 2: Load into a bigger hidden layer
 
@@ -79,7 +85,7 @@ The load succeeds, and two answers are wrong. `mlp_relu` and `mlp_tanh` are acti
 
 ## On a 3DS
 
-You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. `mlp_forward` never allocates memory.
+You build and load once. After that, write the input and call `mlp_forward` for every new sample, such as once a frame. `mlp_forward` never allocates memory. The weight file doesn't store the number of samples, so the weights that `./xor` trained on 4 samples at a time load into a network built for 1.
 
 On the console, [build the weights into your program](/mlp3ds/technical/embed-weights/), or [load them from the app's romfs](/mlp3ds/technical/train-on-pc/#in-the-apps-romfs). A program that only runs a network can build mlp3ds with `-DMLP3DS_NO_TRAINING` to [leave out the training code](/mlp3ds/technical/inference-only/).
 

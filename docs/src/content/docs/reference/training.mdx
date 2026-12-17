@@ -3,6 +3,9 @@ title: "Training"
 description: "The functions that compute gradients and update the weights."
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import xor from '@repo/examples/xor.c?raw';
+
 Training changes a network's weights so its loss gets smaller. One training step is three calls: [`mlp_forward`](/mlp3ds/reference/running/#mlp_forward) on the loss, `mlp_backward`, and an optimizer step, `mlp_adam` or `mlp_sgd`. `mlp_backward` computes the gradients, which say for each weight how much the loss grows when that weight grows. The optimizer moves each weight the other way.
 
 Both optimizers follow the same rules:
@@ -12,6 +15,8 @@ Both optimizers follow the same rules:
 - `mlp_sgd` keeps its velocity in the buffer where `mlp_adam` keeps its first average. If you switch from Adam to SGD partway through training, SGD starts from Adam's average as its velocity. Use one optimizer for each graph.
 
 **A build with [`MLP3DS_NO_TRAINING`](/mlp3ds/reference/#mlp3ds_no_training) leaves out all four functions on this page.** Calling one of them in that build fails to compile or link.
+
+When the loss turns into `nan`, stays at 0, or stops falling, [Troubleshooting on the Losses page](/mlp3ds/reference/losses/#troubleshooting) lists the causes. When it doesn't change at all, see [Troubleshooting](/mlp3ds/reference/training/#the-loss-doesnt-change-between-steps) below.
 
 ## `mlp_backward`
 
@@ -49,6 +54,12 @@ for (int step = 0; step < 500; step++) {
     mlp_adam(g, 0.05f);
 }
 ```
+
+#### Train a network from start to end
+
+[`examples/xor.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/xor.c) builds a network, writes its 4 samples, trains it for 500 steps, prints its answers, and saves the weights. `make test` builds and runs it.
+
+<Code code={xor} lang="c" title="examples/xor.c" />
 
 ## `mlp_adam`
 
@@ -162,3 +173,15 @@ for (int i = 0; i < mlp_rows(g, w) * mlp_cols(g, w); i++)
     sum += dw[i] * dw[i];
 printf("sum of squared gradients: %g\n", sum);
 ```
+
+## Troubleshooting
+
+### The loss doesn't change between steps
+
+Two causes keep the loss at the same value.
+
+The first is a loop without `mlp_backward`. The gradients then stay at zero, and `mlp_adam` and `mlp_sgd` move no weight. Call `mlp_forward`, `mlp_backward`, and the optimizer in every step, as in [Run training steps](/mlp3ds/reference/training/#run-training-steps).
+
+The second is a graph that failed during training, for example from `mlp_set_batch(g, 0)` or `mlp_backward` on a node that is not 1x1, such as `probs`. After a failure, `mlp_forward`, `mlp_backward`, and the optimizers do nothing, so the loss you print keeps its last value. Print `mlp_error(g)` in the loop to see the message.
+
+If the loss still changes but stops falling, see [The loss stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early).

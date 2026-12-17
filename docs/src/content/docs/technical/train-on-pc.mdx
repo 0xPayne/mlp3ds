@@ -76,7 +76,7 @@ Then pass it the weights. This call works for a Keras `Sequential` of `Dense` la
 
 <Code code={part(exporter, 'write_mlp3("net.mlp3"', 2)} lang="python" title="tools/export_mlp3.py" />
 
-`write_mlp3` prints no C, so you write the network by hand in step 2. Write one `mlp_dense` for each `Dense` layer, with the same number of units. Follow it with the activation that layer uses, because [a load can't catch a wrong activation](/mlp3ds/reference/saving/).
+`write_mlp3` prints no C, so you write the network by hand in step 2. Write one `mlp_dense` for each `Dense` layer, with the same number of units. Follow it with the activation that layer uses, because [a load can't catch a wrong activation](/mlp3ds/reference/saving/#mlp_load).
 
 ### Check the file
 
@@ -90,7 +90,7 @@ For the 784-128-10 network on this page, the file has 407,124 bytes. For your ow
 
 ## Step 2: Build the same network on the 3DS
 
-After `mlp_new`, paste the C that `export` printed, or call your shared build function. [A weight file holds only weights](/mlp3ds/reference/saving/), so the layers come from this C. Change the `1` in `mlp_input` to the number of samples you want to run at once.
+After `mlp_new`, paste the C that `export` printed, or call your shared build function. [A weight file holds only weights](/mlp3ds/reference/saving/#mlp_load), so the layers come from this C. Change the `1` in `mlp_input` to the number of samples you want to run at once.
 
 A program that only runs the network can leave out the label input and the loss, as [Running inference](/mlp3ds/get-started/running-inference/) explains.
 
@@ -144,7 +144,7 @@ print(model(torch.full((1, 784), 0.5)).tolist())
 
 For Keras, print `model.predict(np.full((1, 784), 0.5))`, with numpy imported as `np`. For a network you trained with mlp3ds, add the lines that fill the input and print the outputs to your trainer, after `mlp_save`.
 
-The two lists match to the 5 decimals the C program prints. A wrong activation shows up here as different numbers, even though the file loads. If your lists differ, compare each layer and activation with the trained network.
+The lists agree to about 4 decimals. A wrong activation changes the first or second decimal, even though the file loads. If your lists differ, compare each layer and activation with the trained network.
 
 ## Step 4: Load the weights on the 3DS
 
@@ -164,7 +164,7 @@ Follow [Build the weights into your program](/mlp3ds/technical/embed-weights/). 
    ```
 
    The build then packs the folder into the `.3dsx`.
-3. Call `romfsInit()` at startup.
+3. Call `romfsInit()` at startup. Call `romfsExit()` at exit, before `gfxExit()`.
 4. After you build the network, call `mlp_load(g, "romfs:/net.mlp3")`. [`mlp_load`](/mlp3ds/reference/saving/#mlp_load) lists what it returns and checks.
 
 The digit app loads `romfs:/digits.mlp3` this way.

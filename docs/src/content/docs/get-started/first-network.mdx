@@ -30,9 +30,7 @@ This is `examples/xor.c`, the program you ran:
 - `hidden` is a dense layer of 8 numbers, then `mlp_relu`. A dense layer multiplies its inputs by a matrix of weights and adds a row of weights.
 - `logits` is a dense layer of 2 numbers, one for each answer.
 - `probs` is the 2 probabilities that the softmax makes from the logits.
-- `loss` is one number that says how far the probabilities are from the labels.
-
-Training makes the loss smaller. Pass `logits` to `mlp_softmax_xent`, [not `probs`](/mlp3ds/reference/losses/#mlp_softmax_xent).
+- `loss` is one number that says how far the probabilities are from the labels. Training makes it smaller.
 
 ## Make a copy
 
@@ -136,7 +134,7 @@ You see this:
 1 xor 1 = 1  (probability 0.500)
 ```
 
-Every probability is 0.500, so the network can't tell 0 from 1. `mlp_relu` sets every negative number to 0. Without it, the two dense layers together compute one weighted sum of the inputs, and no weighted sum computes XOR.
+Every probability is 0.500, so the network can't tell 0 from 1. In each row, the probability of 0 and the probability of 1 differ by less than 0.000001, so `mlp_argmax` picks an answer by a difference too small to print. `mlp_relu` sets every negative number to 0. Without it, the two dense layers together compute one weighted sum of the inputs, and no weighted sum computes XOR.
 
 Change the line back to `int hidden = mlp_relu(g, mlp_dense(g, x, 8));`.
 
@@ -157,7 +155,9 @@ You see this:
 1 xor 1 = 1  (probability 0.500)
 ```
 
-Each step moves the weights too far, and the network ends at 0.500 for every input, as in Step 4. Now change it to `0.001f`, then compile and run it again:
+The probabilities are 0.500 again, but `mlp_relu` is still there, so the cause differs from Step 4. Each step moves the weights too far. The weights end where every number the hidden layer computes is 0 or less, so `mlp_relu` turns all of them into 0. The last layer then gets the same 8 zeros for every input, and gives the same answer for all four.
+
+Now change the rate to `0.001f`, then compile and run it again:
 
 ```
 0 xor 0 = 0  (probability 0.532)

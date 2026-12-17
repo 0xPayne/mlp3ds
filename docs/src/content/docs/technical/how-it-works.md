@@ -135,9 +135,11 @@ The first line is the network before training. The weight is -0.6473, and its gr
 
 The second line shows what the gradient means. Raising the weight by 0.01 raises the loss by 0.00137, which is 0.01 times the gradient. The gradient is positive, so a larger weight makes the network more wrong. A smaller weight makes it less wrong.
 
-`mlp_backward` finds every gradient in one pass, without trying each weight by hand. It walks the nodes in reverse, from node 12 down to node 0. For each node, it uses the gradients of that node's floats to compute the gradients of the nodes it reads. So `mlp_backward` computes node 10's gradients from node 12's, node 9's from node 10's, and node 7's from node 9's. `mlp_backward` clears the old gradients before it starts, so you have nothing to reset between training steps. It needs a loss node with one row and one column.
+The third line is after `mlp_adam`. Adam moved the weight in the direction that lowers the loss, from -0.6473 down to -0.6973. It moved the other weights the same way, each against its own gradient, and the loss fell from 0.9479 to 0.7775. Adam sets the size of each move from the learning rate. On the first step, every weight with a nonzero gradient moves by 0.05, whatever the size of its gradient.
 
-The third line is after `mlp_adam`. Adam moved the weight in the direction that lowers the loss, from -0.6473 down to -0.6973. It moved every other weight the same way, against its own gradient, and the loss fell from 0.9479 to 0.7775. Adam sets the size of each move from the learning rate. On the first step, every weight moves by 0.05, whatever the size of its gradient.
+A weight with a gradient of 0 stays where it is. In this run, 9 of the 42 weights have a gradient of 0. Five of them belong to hidden unit 5, which gives 0 for all four samples, so a small change to them doesn't change the loss. The other four each connect an input to a hidden unit that is above 0 for only one sample, and that sample has a 0 on that input.
+
+`mlp_backward` finds every gradient in one pass, without trying each weight by hand. It walks the nodes in reverse, from node 12 down to node 0. For each node, it uses the gradients of that node's floats to compute the gradients of the nodes it reads. So `mlp_backward` computes node 10's gradients from node 12's, node 9's from node 10's, and node 7's from node 9's. `mlp_backward` clears the old gradients before it starts, so you have nothing to reset between training steps. The loss node must have one row and one column. If it doesn't, `mlp_backward` stores the error "backward needs a 1x1 loss node" in the graph and computes no gradients.
 
 `examples/xor.c` takes 500 of these steps, and the loss falls below 0.001.
 

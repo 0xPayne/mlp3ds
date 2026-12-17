@@ -112,7 +112,7 @@ In `source/main.c`, change `500` in the `for` loop to `0`. Run `make`, copy `xor
 
 ## What the 3DS program changes
 
-[`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c) builds and trains the network from `examples/xor.c`, with three changes.
+[`examples/3ds-xor/main.c`](https://github.com/0xPayne/mlp3ds/blob/main/examples/3ds-xor/main.c) builds and trains the network from `examples/xor.c`, with four changes. It saves no weight file, so `mlp_save` is gone. The other three follow.
 
 The hidden layer's activation, the function it applies after its matrix, is `mlp_tanh` in place of `mlp_relu`:
 

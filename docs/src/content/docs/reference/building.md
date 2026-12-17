@@ -3,7 +3,7 @@ title: "Building a network"
 description: "The functions that add inputs, layers and activations to a graph."
 ---
 
-These functions add nodes to a graph and return the id of the node they add. The header declares the losses between `mlp_softmax` and `mlp_param`. They have their own page, [Losses](/mlp3ds/reference/losses/). This page keeps `mlp_param`, `mlp_matmul`, and `mlp_add_bias` with the other builders because they make the nodes of a layer, as `mlp_dense` does.
+These functions add nodes to a graph and return the id of the node they add.
 
 A builder that reads other nodes gives a node with the rows of the first node it reads. `mlp_matmul` takes the rows of `a`, for example. Losses are the exception, and give a 1x1 node. When the first node is an input, or is built on one, the rows follow [`mlp_set_batch`](/mlp3ds/reference/running/#mlp_set_batch) at run time.
 
@@ -102,7 +102,7 @@ int mlp_tanh(mlp_graph *g, int x);
 | `mlp_sigmoid` | `1 / (1 + e^-x)` | 0 to 1, ends included |
 | `mlp_tanh` | `tanh(x)` | -1 to 1, ends included |
 
-The ranges include their ends because float32 rounds. `mlp_sigmoid` gives exactly 1 at `x` = 20 and exactly 0 at `x` = -200. `mlp_tanh` gives exactly 1 and -1 at plus and minus 10.
+The ranges include their ends because float32 rounds. On a PC, `mlp_sigmoid` gives exactly 1 from about `x` = 17, and exactly 0 below about `x` = -88.7. `mlp_tanh` gives exactly 1 and -1 from about plus and minus 9.5. The 3DS math library may round at slightly different points.
 
 ### Parameters
 

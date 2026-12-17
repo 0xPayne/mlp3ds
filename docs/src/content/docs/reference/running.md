@@ -200,3 +200,18 @@ for (int i = 0; i < 16; i++)
     right += mlp_argmax(g, probs, i) == classes[i];
 printf("%d of 16 right\n", right);
 ```
+
+## Troubleshooting
+
+### The program crashes in `memcpy(mlp_data(...))`
+
+A builder failed, so the id you passed to `mlp_data` is -1. `mlp_data(g, -1)` returns `NULL`, and `memcpy` writes through it. After one builder fails, every later builder returns -1 too. Check `mlp_error` once after you build, as [Check the network once you build it](/mlp3ds/reference/graphs/#check-the-network-once-you-build-it) shows, and stop if it isn't `NULL`.
+
+### The network gives the same answer for every sample
+
+Usually the network runs on inputs that hold the same values for every sample, often zeros. Two mistakes cause this:
+
+- The program never writes the inputs. An input starts at zero, so the network runs on zeros.
+- The copy takes `sizeof` of a pointer. When `sample` is a `float *`, such as a function parameter, `sizeof sample` is 4 on a 3DS, so `memcpy` copies one float. The `sizeof sample` in [Run the network on one sample](/mlp3ds/reference/running/#run-the-network-on-one-sample) works because `sample` is an array there. Write the size out, such as `60 * sizeof(float)`.
+
+If the inputs do differ, two other causes give the same answer for every sample. The graph failed after you built it, for example from `mlp_set_batch(g, 0)`, so `mlp_forward` does nothing and the outputs keep their old values. Print `mlp_error(g)`. Or training ended with every `mlp_relu` giving 0, as [The loss stops falling early](/mlp3ds/reference/losses/#the-loss-stops-falling-early) describes.
